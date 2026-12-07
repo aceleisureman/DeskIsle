@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌面整理工具 · 主面板设计预览</title>
+<style>
+  :root{
+    --accent:#0D9488;
+    --accent-strong:#0FB7A7;
+    --accent-soft:rgba(13,148,136,.22);
+    --accent-faint:rgba(13,148,136,.10);
+    --ink:#FFFFFF;
+    --ink-dim:#9AA4B0;
+    --ink-faint:#5B6470;
+    --glass:rgba(26,27,30,.78);
+    --glass-2:rgba(255,255,255,.055);
+    --glass-2-hover:rgba(255,255,255,.095);
+    --hair:rgba(255,255,255,.09);
+    --radius:14px;
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 70% -10%, #262a33 0%, rgba(38,42,51,0) 60%),
+      linear-gradient(160deg,#20232b 0%, #15171d 55%, #121318 100%);
+    overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ── 顶部预览标注 ── */
+  .badge{
+    position:fixed;top:14px;left:50%;transform:translateX(-50%);
+    font-size:12px;letter-spacing:.5px;color:rgba(255,255,255,.55);
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+    border-radius:999px;padding:6px 16px;backdrop-filter:blur(8px);z-index:50;
+    white-space:nowrap;
+  }
+  .badge b{color:var(--accent-strong);font-weight:600}
+
+  /* ── 面板外壳 ── */
+  .panel{
+    width:940px;max-width:calc(100vw - 80px);
+    height:min(880px,calc(100vh - 120px));
+    background:linear-gradient(180deg, rgba(255,255,255,.045) 0%, rgba(255,255,255,0) 18%),
+               var(--glass);
+    backdrop-filter:blur(30px) saturate(1.35);
+    -webkit-backdrop-filter:blur(30px) saturate(1.35);
+    border:1px solid var(--hair);
+    border-radius:var(--radius);
+    box-shadow:
+      0 2px 0 rgba(255,255,255,.07) inset,
+      0 -1px 0 rgba(0,0,0,.35) inset,
+      0 30px 70px -18px rgba(0,0,0,.75),
+      0 8px 24px -8px rgba(0,0,0,.6);
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    position:relative;
+  }
+
+  /* ── 搜索栏 ── */
+  .searchbar{
+    display:flex;align-items:center;gap:10px;
+    margin:18px 22px 14px;padding:11px 16px;
+    background:rgba(255,255,255,.06);
+    border:1px solid var(--accent-faint);
+    border-radius:999px;
+    transition:border-color .25s var(--ease), box-shadow .25s var(--ease);
+  }
+  .searchbar:focus-within{
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px var(--accent-faint);
+  }
+  .searchbar .mag{color:var(--ink-dim);font-size:15px}
+  .searchbar input{
+    flex:1;background:none;border:none;outline:none;color:var(--ink);
+    font:inherit;font-size:13.5px;
+  }
+  .searchbar input::placeholder{color:var(--ink-faint)}
+  .searchbar .theme-dots{display:flex;gap:7px;padding-left:8px;border-left:1px solid var(--hair)}
+  .searchbar .dot{
+    width:15px;height:15px;border-radius:50%;cursor:pointer;
+    border:1px solid rgba(255,255,255,.18);
+    transition:transform .18s var(--ease), box-shadow .18s var(--ease);
+  }
+  .searchbar .dot:hover{transform:scale(1.25);box-shadow:0 0 10px var(--accent)}
+  .searchbar .dot.sel{outline:2px solid #fff;outline-offset:2px}
+
+  /* ── 主体两栏 ── */
+  .body{flex:1;display:flex;min-height:0}
+
+  /* 左侧选择夹 */
+  .nav{
+    width:196px;flex:none;
+    padding:8px 10px 14px;
+    border-right:1px solid var(--hair);
+    display:flex;flex-direction:column;gap:2px;
+  }
+  .nav-title{
+    font-size:11px;letter-spacing:1.5px;color:var(--ink-faint);
+    margin:6px 12px 10px;text-transform:uppercase;
+  }
+  .nav-item{
+    display:flex;align-items:center;gap:11px;
+    padding:9px 12px;border-radius:10px;cursor:pointer;
+    color:var(--ink-dim);font-size:13px;position:relative;
+    transition:background .18s var(--ease), color .18s var(--ease);
+    border-left:3px solid transparent;
+  }
+  .nav-item .ico{
+    width:20px;height:20px;flex:none;display:grid;place-items:center;
+    font-size:15px;color:var(--ink-faint);
+    transition:color .18s var(--ease);
+  }
+  .nav-item:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+  .nav-item.sel{
+    background:var(--accent-faint);color:var(--ink);
+    border-left-color:var(--accent);
+  }
+  .nav-item.sel .ico{color:var(--accent-strong)}
+  .nav-item .count{
+    margin-left:auto;font-size:11px;color:var(--ink-faint);
+    background:rgba(255,255,255,.07);border-radius:999px;padding:1px 8px;
+  }
+  .nav-item.sel .count{background:var(--accent-soft);color:var(--accent-strong)}
+  .nav-sep{height:1px;background:var(--hair);margin:10px 8px}
+
+  /* 右侧内容区 */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .main-head{
+    display:flex;align-items:baseline;gap:12px;
+    padding:14px 26px 4px;
+  }
+  .main-head h2{font-size:19px;font-weight:600;letter-spacing:.2px}
+  .main-head h2 .swatch{color:var(--accent-strong)}
+  .main-head .sub{font-size:12px;color:var(--ink-faint)}
+  .main-body{
+    flex:1;overflow-y:auto;padding:16px 24px 26px;
+    scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent;
+  }
+  .main-body::-webkit-scrollbar{width:9px}
+  .main-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+  .main-body::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24);background-clip:content-box}
+
+  /* 磁贴网格 */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px 4px}
+  .tile{
+    display:flex;flex-direction:column;align-items:center;gap:9px;
+    padding:18px 6px 12px;border-radius:14px;cursor:pointer;
+    transition:transform .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease);
+    position:relative;
+  }
+  .tile .tile-ico{
+    width:56px;height:56px;border-radius:14px;
+    display:grid;place-items:center;font-size:26px;
+    background:var(--glass-2);
+    border:1px solid rgba(255,255,255,.07);
+    box-shadow:0 1px 0 rgba(255,255,255,.06) inset;
+    transition:background .16s var(--ease);
+  }
+  .tile .tile-name{font-size:12px;color:var(--ink-dim);max-width:88px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tile .tile-meta{font-size:10.5px;color:var(--ink-faint)}
+  .tile:hover{
+    transform:translateY(-2px) scale(1.04);
+    background:var(--glass-2-hover);
+    box-shadow:0 0 0 1px var(--accent-soft), 0 10px 26px -10px var(--accent-soft);
+  }
+  .tile:hover .tile-ico{background:var(--accent-faint)}
+
+  /* 全部视图的分节标题 */
+  .section-label{
+    display:flex;align-items:center;gap:9px;
+    font-size:13px;font-weight:600;color:var(--accent-strong);
+    margin:10px 2px 4px;
+  }
+  .section-label::after{content:"";flex:1;height:1px;background:var(--hair)}
+  .section-gap{margin-bottom:16px}
+
+  /* 空状态 */
+  .empty{
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+    padding:70px 0;color:var(--ink-faint);
+  }
+  .empty .e-ico{font-size:34px;opacity:.6}
+  .empty .e-txt{font-size:13px}
+
+  /* 底栏 */
+  .foot{
+    display:flex;align-items:center;gap:8px;
+    margin:0 22px 16px;padding:10px 14px;
+    background:rgba(0,0,0,.18);
+    border:1px solid var(--hair);border-radius:12px;
+    font-size:11px;color:var(--ink-faint);
+  }
+  .foot .kbd{
+    font-family:inherit;font-size:10.5px;color:var(--ink-dim);
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);
+    border-radius:5px;padding:1px 7px;
+  }
+  .foot .spacer{flex:1}
+  .foot .gear{color:var(--accent-strong);font-size:15px;cursor:pointer;transition:transform .25s var(--ease)}
+  .foot .gear:hover{transform:rotate(25deg)}
+
+  /* ── 桌面装饰 ── */
+  .desk-icons{position:fixed;left:26px;top:26px;display:flex;flex-direction:column;gap:22px;opacity:.5;z-index:0}
+  .desk-icons .di{width:64px;text-align:center;color:rgba(255,255,255,.55);font-size:12px;display:grid;gap:6px;justify-items:center}
+  .desk-icons .di .s{width:42px;height:42px;border-radius:10px;background:rgba(255,255,255,.05);display:grid;place-items:center;font-size:20px}
+  .taskbar{
+    position:fixed;left:0;right:0;bottom:0;height:52px;z-index:20;
+    background:rgba(30,30,34,.55);backdrop-filter:blur(20px);
+    border-top:1px solid rgba(255,255,255,.07);
+    display:flex;align-items:center;padding:0 18px;gap:6px;
+  }
+  .taskbar .tb-btn{
+    width:38px;height:38px;border-radius:9px;display:grid;place-items:center;
+    color:rgba(255,255,255,.72);background:rgba(255,255,255,.05);cursor:pointer;font-size:16px;
+  }
+  .taskbar .tb-sep{width:1px;height:24px;background:rgba(255,255,255,.12);margin:0 8px}
+  .taskbar .spacer{flex:1}
+  .taskbar .tb-time{font-size:11.5px;color:rgba(255,255,255,.75);text-align:right;line-height:1.35;padding-right:4px}
+
+  /* 视图切换动画 */
+  .main-body{opacity:0;transform:translateY(6px)}
+  .main-body.anim{transition:opacity .22s var(--ease), transform .22s var(--ease)}
+  .main-body.on{opacity:1;transform:none}
+
+  @media (prefers-reduced-motion: reduce){
+    .panel,.main-body,.tile,.nav-item{transition:none !important}
+  }
+</style>
+</head>
+<body>
+  <div class="badge">主面板视觉升级 · 设计预览 v1 · 点击搜索栏右侧色块切换主题色</div>
+
+  <!-- 桌面装饰 -->
+  <div class="desk-icons" aria-hidden="true">
+    <div class="di"><div class="s">🗑</div>回收站</div>
+    <div class="di"><div class="s">🖥</div>此电脑</div>
+  </div>
+
+  <!-- ═══ 面板 ═══ -->
+  <div class="panel">
+
+    <!-- 搜索栏 -->
+    <div class="searchbar">
+      <span class="mag">🔍</span>
+      <input id="search" type="text" placeholder="搜索当前分类…">
+      <div class="theme-dots" id="themedots">
+        <button class="dot sel" data-accent="#0D9488" style="background:#0D9488" title="深青"></button>
+        <button class="dot" data-accent="#EA580C" style="background:#EA580C" title="橙"></button>
+        <button class="dot" data-accent="#2563EB" style="background:#2563EB" title="蓝"></button>
+        <button class="dot" data-accent="#7C3AED" style="background:#7C3AED" title="紫"></button>
+        <button class="dot" data-accent="#16A34A" style="background:#16A34A" title="绿"></button>
+        <button class="dot" data-accent="#DC2626" style="background:#DC2626" title="红"></button>
+      </div>
+    </div>
+
+    <div class="body">
+      <!-- 选择夹 -->
+      <nav class="nav">
+        <div class="nav-title">选择夹</div>
+        <div class="nav-item sel" data-view="shortcuts">
+          <span class="ico">▚</span><span>快捷程序</span><span class="count">6</span>
+        </div>
+        <div class="nav-item" data-view="all">
+          <span class="ico">⊞</span><span>全部</span><span class="count">22</span>
+        </div>
+        <div class="nav-sep"></div>
+        <div class="nav-item" data-view="work">
+          <span class="ico">🗂</span><span>工作</span><span class="count">7</span>
+        </div>
+        <div class="nav-item" data-view="downloads">
+          <span class="ico">⬇</span><span>下载</span><span class="count">4</span>
+        </div>
+        <div class="nav-item" data-view="docs">
+          <span class="ico">🗂</span><span>文档</span><span class="count">4</span>
+        </div>
+        <div class="nav-item" data-view="pics">
+          <span class="ico">🖼</span><span>图片</span><span class="count">4</span>
+        </div>
+      </nav>
+
+      <!-- 内容区 -->
+      <main class="main">
+        <div class="main-head">
+          <h2>快捷程序</h2><span class="sub">6 项</span>
+        </div>
+        <div class="main-body" id="mainbody">
+
+          <!-- 快捷程序 -->
+          <section data-section="shortcuts" style="display:block">
+            <div class="grid">
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">文档</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">图片</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">🎬</div><div class="tile-name">视频</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">⬇</div><div class="tile-name">下载</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">🖥</div><div class="tile-name">桌面</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">⚙</div><div class="tile-name">设置</div><div class="tile-meta">程序</div></div>
+            </div>
+          </section>
+
+          <!-- 全部（分节混合） -->
+          <section data-section="all" style="display:none">
+            <div class="section-gap">
+              <div class="section-label">快捷程序</div>
+              <div class="grid">
+                <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">文档</div></div>
+                <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">图片</div></div>
+                <div class="tile"><div class="tile-ico">🖥</div><div class="tile-name">桌面</div></div>
+              </div>
+            </div>
+            <div class="section-gap">
+              <div class="section-label">工作</div>
+              <div class="grid">
+                <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">项目 Alpha</div></div>
+                <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">项目 Beta</div></div>
+                <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">会议记录</div></div>
+                <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">需求说明</div></div>
+              </div>
+            </div>
+            <div class="section-gap">
+              <div class="section-label">下载</div>
+              <div class="grid">
+                <div class="tile"><div class="tile-ico">🗜</div><div class="tile-name">安装包</div></div>
+                <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">资料压缩包</div></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 工作 -->
+          <section data-section="work" style="display:none">
+            <div class="grid">
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">项目 Alpha</div><div class="tile-meta">今天 10:24</div></div>
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">项目 Beta</div><div class="tile-meta">昨天</div></div>
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">会议记录</div><div class="tile-meta">周一</div></div>
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">需求说明</div><div class="tile-meta">docx</div></div>
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">周报</div><div class="tile-meta">md</div></div>
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">设计稿</div><div class="tile-meta">12 项</div></div>
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">预算表</div><div class="tile-meta">xlsx</div></div>
+            </div>
+          </section>
+
+          <!-- 下载 -->
+          <section data-section="downloads" style="display:none">
+            <div class="grid">
+              <div class="tile"><div class="tile-ico">🗜</div><div class="tile-name">安装包</div><div class="tile-meta">exe</div></div>
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">驱动说明</div><div class="tile-meta">pdf</div></div>
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">截图合集</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">📦</div><div class="tile-name">资料压缩包</div><div class="tile-meta">zip</div></div>
+            </div>
+          </section>
+
+          <!-- 文档 -->
+          <section data-section="docs" style="display:none">
+            <div class="grid">
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">合同</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">简历</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">📄</div><div class="tile-name">笔记</div><div class="tile-meta">md</div></div>
+              <div class="tile"><div class="tile-ico">🗂</div><div class="tile-name">模板</div><div class="tile-meta">文件夹</div></div>
+            </div>
+          </section>
+
+          <!-- 图片 -->
+          <section data-section="pics" style="display:none">
+            <div class="grid">
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">2025 相册</div><div class="tile-meta">86 张</div></div>
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">壁纸</div><div class="tile-meta">23 张</div></div>
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">截图</div><div class="tile-meta">文件夹</div></div>
+              <div class="tile"><div class="tile-ico">🖼</div><div class="tile-name">海报</div><div class="tile-meta">png</div></div>
+            </div>
+          </section>
+
+          <!-- 空状态示例 -->
+          <section data-section="empty" style="display:none">
+            <div class="empty"><div class="e-ico">🗂</div><div class="e-txt">该分组暂无内容</div></div>
+          </section>
+
+        </div>
+
+        <!-- 底栏 -->
+        <div class="foot">
+          <span class="kbd">Esc</span><span>关闭</span>
+          <span style="width:10px"></span>
+          <span class="kbd">左键</span><span>打开</span>
+          <span style="width:10px"></span>
+          <span class="kbd">右键</span><span>定位</span>
+          <span class="spacer"></span>
+          <span>6 项 · 4 个分组</span>
+          <span style="width:12px"></span>
+          <span class="gear">⚙</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 任务栏 -->
+  <div class="taskbar" aria-hidden="true">
+    <div class="tb-btn">⊞</div>
+    <div class="tb-sep"></div>
+    <div class="tb-btn">🔍</div>
+    <div class="tb-btn" style="background:rgba(13,148,136,.35);color:#fff;box-shadow:0 0 0 1px rgba(13,148,136,.5)">▚</div>
+    <div class="tb-btn">🗂</div>
+    <div class="tb-btn">📄</div>
+    <div class="spacer"></div>
+    <div class="tb-time">8月11日 周二<br>20:48</div>
+  </div>
+
+<script>
+  const meta = {
+    views: { shortcuts:['快捷程序','6 项'], all:['全部','22 项'], work:['工作','7 项'],
+             downloads:['下载','4 项'], docs:['文档','4 项'], pics:['图片','4 项'], empty:['空分组','0 项'] }
+  };
+  const body = document.getElementById('mainbody');
+  const navItems = document.querySelectorAll('.nav-item');
+  const search = document.getElementById('search');
+
+  // 切换选择夹
+  navItems.forEach(item => {
+    item.addEventListener('click', () => {
+      navItems.forEach(n => n.classList.remove('sel'));
+      item.classList.add('sel');
+      const v = item.dataset.view;
+      document.querySelectorAll('section[data-section]').forEach(s => s.style.display = s.dataset.section === v ? 'block' : 'none');
+      const h = meta.views[v] || ['—',''];
+      document.querySelector('.main-head h2').innerHTML = h[0] + ' <span class="swatch">▍</span>';
+      document.querySelector('.main-head .sub').textContent = h[1];
+      // 重放动画
+      body.classList.remove('anim','on'); void body.offsetWidth;
+      body.classList.add('anim','on');
+      search.value = ''; filterTiles();
+    });
+  });
+
+  // 主题色切换
+  const dots = document.querySelectorAll('.theme-dots .dot');
+  dots.forEach(d => {
+    d.addEventListener('click', () => {
+      dots.forEach(x => x.classList.remove('sel'));
+      d.classList.add('sel');
+      const accent = d.dataset.accent;
+      const r = document.documentElement.style;
+      r.setProperty('--accent', accent);
+      r.setProperty('--accent-strong', lighten(accent, .28));
+      r.setProperty('--accent-soft', rgba(accent, .22));
+      r.setProperty('--accent-faint', rgba(accent, .10));
+    });
+  });
+
+  // 搜索过滤（当前分类）
+  function filterTiles(){
+    const q = search.value.trim().toLowerCase();
+    document.querySelectorAll('section[data-section]').forEach(section => {
+      if (section.style.display === 'none') return;
+      const tiles = section.querySelectorAll('.tile');
+      let shown = 0;
+      tiles.forEach(t => {
+        const hit = !q || t.querySelector('.tile-name').textContent.toLowerCase().includes(q);
+        t.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      // 简单空态：全无匹配时显示占位
+    });
+  }
+  search.addEventListener('input', filterTiles);
+
+  // 初始动画
+  requestAnimationFrame(() => body.classList.add('anim','on'));
+
+  // 工具：hex 提亮 / 转 rgba
+  function hexToRgb(hex){
+    const h = hex.replace('#','');
+    return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+  }
+  function lighten(hex, t){
+    const [r,g,b] = hexToRgb(hex);
+    return '#' + [r,g,b].map(c => Math.round(c + (255 - c) * t).toString(16).padStart(2,'0')).join('');
+  }
+  function rgba(hex, a){
+    const [r,g,b] = hexToRgb(hex);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+</script>
+</body>
+</html>

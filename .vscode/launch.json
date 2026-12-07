@@ -1,0 +1,46 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "桌面整理工具 · F5 调试",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "prepare-debug",
+      "program": "${workspaceFolder}/src/DesktopOrganizer/bin/Debug/net8.0-windows/DesktopOrganizer.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/DesktopOrganizer/bin/Debug/net8.0-windows",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "justMyCode": true,
+      "logging": {
+        "moduleLoad": false,
+        "exceptions": true,
+        "programOutput": true
+      }
+    },
+    {
+      "name": "桌面整理工具 · 附加到进程",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}",
+      "justMyCode": true,
+      "logging": {
+        "moduleLoad": false,
+        "exceptions": true,
+        "programOutput": true
+      }
+    },
+    {
+      "name": "调试单元测试 (dotnet test)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-test",
+      "program": "${workspaceFolder}/tests/DesktopOrganizer.Tests/bin/Debug/net8.0/DesktopOrganizer.Tests.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "justMyCode": true
+    }
+  ]
+}

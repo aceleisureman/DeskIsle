@@ -1,0 +1,4 @@
+{
+  "dotnet.defaultSolution": "DesktopOrganizer.sln",
+  "dotnet.projects.enableFileBasedPrograms": false
+}

@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>桌面整理工具 · 应用程序 + 快捷启动 + 自定义目录</title>
+<style>
+  :root{
+    --bg-root:#0D0D0D;
+    --bg-panel:#18181B;
+    --bg-rail:#111114;
+    --bg-tile:#FFFFFF09;
+    --bg-tile-hover:#FFFFFF14;
+    --bg-input:#FFFFFF0D;
+    --accent:#A78BFA;
+    --accent-soft:#A78BFA1A;
+    --danger:#F87171;
+    --fg:#F4F4F5;
+    --fg-dim:#A1A1AA;
+    --fg-subtle:#71717A;
+    --border:#FFFFFF0A;
+    --radius-panel:14px;
+    --radius-rail-btn:10px;
+    --rail-w:74px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Microsoft YaHei UI","Segoe UI Variable",system-ui,sans-serif;
+    background:var(--bg-root);
+    color:var(--fg);
+    display:flex;align-items:center;justify-content:center;
+    padding:32px;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  .panel{
+    width:940px;max-width:100%;height:640px;
+    background:var(--bg-panel);
+    border-radius:var(--radius-panel);
+    border:1px solid var(--border);
+    box-shadow:0 0 0 1px #FFFFFF06 inset, 0 32px 64px #00000066;
+    display:flex;overflow:hidden;
+  }
+
+  /* ═══ 左：主内容 ═══ */
+  .main{
+    flex:1;display:flex;flex-direction:column;
+    padding:20px 24px 14px 28px;min-width:0;
+  }
+  .dir-header{
+    display:flex;align-items:center;gap:10px;margin-bottom:16px;
+    padding-bottom:12px;border-bottom:1px solid var(--border);
+  }
+  .dir-header .dh-icon{
+    width:30px;height:30px;border-radius:8px;
+    background:var(--accent-soft);flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    font-size:16px;
+  }
+  .dir-header .dh-name{font-size:15px;font-weight:600}
+  .dir-header .dh-path{
+    font-size:11px;color:var(--fg-subtle);margin-left:auto;
+    max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .search-wrap{
+    position:relative;margin-bottom:16px;
+  }
+  .search-wrap input{
+    width:100%;height:34px;padding:0 14px 0 34px;
+    background:var(--bg-input);border:1px solid transparent;
+    border-radius:8px;color:var(--fg);font-size:12px;
+    font-family:inherit;outline:none;
+  }
+  .search-wrap input:focus{border-color:var(--accent)}
+  .search-wrap input::placeholder{color:var(--fg-subtle)}
+  .search-wrap .s-icon{
+    position:absolute;left:10px;top:50%;transform:translateY(-50%);
+    width:14px;height:14px;color:var(--fg-subtle);
+  }
+
+  .scroll{flex:1;overflow-y:auto;padding-right:8px}
+  .scroll::-webkit-scrollbar{width:5px}
+  .scroll::-webkit-scrollbar-track{background:transparent}
+  .scroll::-webkit-scrollbar-thumb{background:#FFFFFF14;border-radius:10px}
+
+  /* 文件网格 */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(112px,1fr));
+    gap:2px;
+  }
+  .entry{
+    display:flex;align-items:center;gap:10px;
+    padding:9px 12px;cursor:pointer;
+    border-radius:8px;transition:background .15s;
+  }
+  .entry:hover{background:var(--bg-tile-hover)}
+  .entry .e-icon{
+    width:38px;height:38px;border-radius:8px;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    font-size:20px;
+  }
+  .entry.folder .e-icon{background:#A78BFA14}
+  .entry.file .e-icon{background:var(--bg-tile)}
+  .entry .e-name{
+    font-size:12px;font-weight:500;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .entry .e-meta{
+    font-size:10px;color:var(--fg-subtle);margin-top:1px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+
+  /* 应用程序大图标网格 */
+  .app-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(100px,1fr));
+    gap:6px;
+  }
+  .app-tile{
+    display:flex;flex-direction:column;align-items:center;
+    padding:12px 6px 10px;cursor:pointer;
+    border-radius:10px;transition:background .15s;
+  }
+  .app-tile:hover{background:var(--bg-tile-hover)}
+  .app-tile .app-icon{
+    width:52px;height:52px;border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:28px;transition:transform .15s;
+  }
+  .app-tile:hover .app-icon{transform:translateY(-2px)}
+  .app-tile .app-name{
+    font-size:11px;color:var(--fg-dim);margin-top:8px;
+    text-align:center;line-height:1.3;max-width:88px;
+    overflow:hidden;text-overflow:ellipsis;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  }
+
+  /* 快捷启动 — 有拖放虚线区 */
+  .drop-zone{
+    border:2px dashed #FFFFFF14;border-radius:14px;
+    padding:28px;text-align:center;margin-bottom:16px;
+    transition:border-color .15s, background .15s;
+    cursor:pointer;
+  }
+  .drop-zone.drag-over{
+    border-color:var(--accent);background:var(--accent-soft);
+  }
+  .drop-zone .dz-text{font-size:13px;color:var(--fg-subtle)}
+  .drop-zone .dz-hint{font-size:11px;color:var(--fg-subtle);margin-top:4px;opacity:.6}
+
+  .empty-state{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    height:100%;color:var(--fg-subtle);gap:6px;
+  }
+  .empty-state .es-icon{font-size:42px;opacity:.25}
+  .empty-state .es-text{font-size:13px}
+
+  /* ═══ 右：目录栏 ═══ */
+  .rail{
+    width:var(--rail-w);flex-shrink:0;
+    background:var(--bg-rail);
+    border-left:1px solid var(--border);
+    display:flex;flex-direction:column;align-items:center;
+    padding:12px 0 8px;
+  }
+  .rail .rail-section{
+    font-size:8px;font-weight:700;text-transform:uppercase;
+    letter-spacing:.1em;color:var(--fg-subtle);
+    margin:10px 0 6px;text-align:center;width:100%;
+  }
+  .rail .dir-list{
+    display:flex;flex-direction:column;align-items:center;
+    gap:1px;width:100%;padding:0 8px;
+  }
+  .dir-list.scrollable{flex:1;overflow-y:auto}
+  .dir-list.scrollable::-webkit-scrollbar{width:0}
+
+  .dir-btn{
+    width:58px;min-height:52px;border-radius:var(--radius-rail-btn);
+    background:transparent;border:0;color:var(--fg-dim);
+    display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:4px;
+    cursor:pointer;font-family:inherit;padding:5px 3px;
+    transition:background .15s, color .15s;
+    position:relative;flex-shrink:0;
+  }
+  .dir-btn:hover{color:var(--fg);background:#FFFFFF08}
+  .dir-btn.active{color:#fff;background:var(--accent-soft)}
+  .dir-btn.active::before{
+    content:"";position:absolute;left:-14px;top:50%;transform:translateY(-50%);
+    width:3px;height:20px;border-radius:0 2px 2px 0;
+    background:var(--accent);
+  }
+  .dir-btn .db-icon{
+    font-size:17px;line-height:1;flex-shrink:0;
+  }
+  .dir-btn .db-name{
+    font-size:9px;line-height:1.15;letter-spacing:.01em;
+    max-width:54px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;text-align:center;
+  }
+  /* 内置目录小标记 */
+  .dir-btn.builtin .db-icon{opacity:.85}
+  .dir-btn .delete-x{
+    position:absolute;top:1px;right:3px;
+    width:15px;height:15px;border-radius:50%;
+    background:transparent;border:0;color:var(--fg-subtle);
+    font-size:10px;line-height:15px;text-align:center;
+    cursor:pointer;display:none;padding:0;
+  }
+  .dir-btn:not(.builtin):hover .delete-x{display:block}
+  .dir-btn .delete-x:hover{background:#FFFFFF1A;color:var(--danger)}
+  /* 内置不可删除标记 */
+  .dir-btn.builtin .lock-dot{
+    position:absolute;top:3px;right:5px;
+    width:5px;height:5px;border-radius:50%;
+    background:var(--accent);opacity:.6;
+  }
+
+  .rail .divider{
+    width:34px;height:1px;background:var(--border);margin:6px 0;flex-shrink:0;
+  }
+  .rail .add-btn{
+    width:40px;height:40px;border-radius:10px;flex-shrink:0;
+    border:1.5px dashed #FFFFFF14;background:transparent;
+    color:var(--fg-subtle);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:border-color .15s, color .15s, background .15s;
+    font-family:inherit;font-size:20px;line-height:1;margin-top:4px;
+  }
+  .rail .add-btn:hover{
+    border-color:var(--accent);color:var(--accent);
+    background:var(--accent-soft);
+  }
+  .rail .settings-btn{
+    width:34px;height:34px;border-radius:8px;flex-shrink:0;
+    border:0;background:transparent;color:var(--fg-subtle);
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:color .15s, background .15s;
+    font-size:15px;line-height:1;
+  }
+  .rail .settings-btn:hover{color:var(--fg);background:#FFFFFF08}
+
+  /* ═══ 弹窗 ═══ */
+  .overlay{
+    position:fixed;inset:0;background:#00000088;
+    display:flex;align-items:center;justify-content:center;
+    z-index:10;backdrop-filter:blur(4px);
+  }
+  .overlay.hidden{display:none}
+  .dialog{
+    width:420px;background:#1E1E22;border-radius:14px;
+    border:1px solid #FFFFFF0D;padding:24px;
+    box-shadow:0 24px 48px #00000066;
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .dialog h3{font-size:15px;font-weight:600;margin:0}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:10px;font-weight:600;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.06em}
+  .field input{
+    width:100%;height:34px;padding:0 10px;
+    background:var(--bg-input);border:1px solid #FFFFFF0D;
+    border-radius:7px;color:var(--fg);font-size:13px;font-family:inherit;outline:none;
+  }
+  .field input:focus{border-color:var(--accent)}
+  .actions{display:flex;gap:8px;justify-content:flex-end}
+  .actions button{
+    height:32px;padding:0 14px;border-radius:7px;
+    border:0;font-size:12px;font-family:inherit;cursor:pointer;font-weight:500;
+  }
+  .btn-cancel{background:#FFFFFF0A;color:var(--fg-dim)}
+  .btn-cancel:hover{background:#FFFFFF14}
+  .btn-ok{background:var(--accent);color:#fff}
+  .btn-ok:hover{background:#9F7AEA}
+
+  .toast{
+    position:fixed;bottom:40px;left:50%;transform:translateX(-50%);
+    background:#2E2E34;color:var(--fg);font-size:12px;
+    padding:9px 18px;border-radius:9px;
+    border:1px solid #FFFFFF0D;z-index:20;pointer-events:none;
+    animation:fadeUp .3s ease;
+  }
+  .toast.hidden{display:none}
+  @keyframes fadeUp{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+</style>
+</head>
+<body>
+
+<div class="panel">
+
+  <!-- ═══ 左：主内容 ═══ -->
+  <div class="main" id="main">
+    <div class="dir-header">
+      <div class="dh-icon" id="headerIcon">🖥️</div>
+      <div>
+        <div class="dh-name" id="currentName">桌面</div>
+        <div class="dh-path" id="currentPath" style="display:block">C:\Users\Administrator\Desktop</div>
+      </div>
+    </div>
+
+    <div class="search-wrap" id="searchWrap">
+      <svg class="s-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="searchInput" placeholder="搜索…"/>
+    </div>
+
+    <div class="scroll" id="entryList"></div>
+  </div>
+
+  <!-- ═══ 右：目录栏 ═══ -->
+  <nav class="rail" id="rail">
+    <div class="rail-section">内置</div>
+    <div class="dir-list" id="builtinList"></div>
+
+    <div class="rail-section">自定义</div>
+    <div class="dir-list scrollable" id="customList"></div>
+
+    <div class="divider"></div>
+    <button class="add-btn" id="addBtn" title="添加自定义目录">+</button>
+    <button class="settings-btn" title="设置">⚙</button>
+  </nav>
+</div>
+
+<!-- 添加目录弹窗 -->
+<div class="overlay hidden" id="overlay">
+  <div class="dialog">
+    <h3>添加目录到侧栏</h3>
+    <div class="field">
+      <label>显示名称</label>
+      <input id="dirNameInput" placeholder="例如：工作项目"/>
+    </div>
+    <div class="field">
+      <label>目录路径</label>
+      <input id="dirPathInput" placeholder="例如：D:\Projects"/>
+    </div>
+    <div class="actions">
+      <button class="btn-cancel" id="btnCancel">取消</button>
+      <button class="btn-ok" id="btnOK">添加</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+// ── 数据 ──
+const installedApps = [
+  {name:'Google Chrome', icon:'🌐'},
+  {name:'Visual Studio Code', icon:'💻'},
+  {name:'微信', icon:'💬'},
+  {name:'QQ', icon:'🐧'},
+  {name:'Photoshop', icon:'🎨'},
+  {name:'Office Word', icon:'📄'},
+  {name:'Office Excel', icon:'📊'},
+  {name:'Spotify', icon:'🎵'},
+  {name:'Postman', icon:'📮'},
+  {name:'Git Bash', icon:'🔧'},
+  {name:'Notepad++', icon:'📝'},
+  {name:'7-Zip', icon:'📦'},
+  {name:'钉钉', icon:'📋'},
+  {name:'腾讯会议', icon:'📹'},
+  {name:'Everything', icon:'🔍'},
+];
+
+// 快捷启动 — 用户拖放进来的程序
+let quickLaunch = [
+  {name:'Chrome', icon:'🌐'},
+  {name:'VS Code', icon:'💻'},
+  {name:'微信', icon:'💬'},
+];
+
+// 目录数据
+const dirData = {
+  desktop:{
+    name:'桌面', path:'C:\\Users\\Administrator\\Desktop', icon:'🖥️',
+    entries:[
+      {type:'folder',name:'工作项目',icon:'📁',meta:'3 项'},
+      {type:'file',name:'季度报告.docx',icon:'📄',meta:'32 KB'},
+      {type:'file',name:'截图_0811.png',icon:'🖼️',meta:'1.2 MB'},
+      {type:'folder',name:'临时文件',icon:'📁',meta:'5 项'},
+      {type:'file',name:'预算表.xlsx',icon:'📊',meta:'48 KB'},
+      {type:'file',name:'资料包.zip',icon:'📦',meta:'15 MB'},
+      {type:'file',name:'备忘录.txt',icon:'📝',meta:'2 KB'},
+      {type:'file',name:'铃声.mp3',icon:'🎵',meta:'2.8 MB'},
+    ]
+  },
+  downloads:{
+    name:'下载', path:'C:\\Users\\Administrator\\Downloads', icon:'⬇️',
+    entries:[
+      {type:'file',name:'安装包.exe',icon:'📦',meta:'84 MB'},
+      {type:'file',name:'合同扫描.pdf',icon:'📄',meta:'2.1 MB'},
+      {type:'folder',name:'素材库',icon:'📁',meta:'12 项'},
+      {type:'file',name:'设计定稿.png',icon:'🖼️',meta:'4.5 MB'},
+    ]
+  },
+  work:{
+    name:'工作', path:'D:\\Projects\\Work', icon:'📁',
+    entries:[
+      {type:'folder',name:'src',icon:'📁',meta:'8 项'},
+      {type:'folder',name:'docs',icon:'📁',meta:'5 项'},
+      {type:'file',name:'README.md',icon:'📝',meta:'4 KB'},
+      {type:'folder',name:'tests',icon:'📁',meta:'6 项'},
+    ]
+  },
+  assets:{
+    name:'素材', path:'D:\\Assets', icon:'📁',
+    entries:[
+      {type:'folder',name:'icons',icon:'📁',meta:'24 项'},
+      {type:'file',name:'banner.psd',icon:'🖼️',meta:'28 MB'},
+      {type:'folder',name:'photos',icon:'📁',meta:'56 项'},
+      {type:'folder',name:'fonts',icon:'📁',meta:'8 项'},
+    ]
+  },
+};
+
+// ── 状态 ──
+const builtinDirs = [
+  {id:'desktop',   name:'桌面',     icon:'🖥️', deletable:false},
+  {id:'downloads', name:'下载',     icon:'⬇️', deletable:false},
+  {id:'apps',      name:'应用程序', icon:'📱', deletable:false},
+  {id:'quick',     name:'快捷启动', icon:'⚡', deletable:false},
+];
+let customDirs = [
+  {id:'work',   name:'工作', icon:'📁', path:'D:\\Projects\\Work'},
+  {id:'assets', name:'素材', icon:'📁', path:'D:\\Assets'},
+];
+let activeDirId = 'desktop';
+let nextId = 10;
+
+// ── 渲染右侧栏 ──
+function renderRail(){
+  const bl = document.getElementById('builtinList');
+  bl.innerHTML = builtinDirs.map(d=>`
+    <button class="dir-btn builtin${d.id===activeDirId?' active':''}" data-dir="${d.id}">
+      <span class="db-icon">${d.icon}</span>
+      <span class="db-name">${d.name}</span>
+      <span class="lock-dot"></span>
+    </button>
+  `).join('');
+
+  const cl = document.getElementById('customList');
+  cl.innerHTML = customDirs.map(d=>`
+    <button class="dir-btn${d.id===activeDirId?' active':''}" data-dir="${d.id}">
+      <span class="db-icon">${d.icon}</span>
+      <span class="db-name">${d.name}</span>
+      <span class="delete-x" data-del="${d.id}">×</span>
+    </button>
+  `).join('');
+}
+
+// ── 渲染左侧内容 ──
+function renderContent(){
+  const headerIcon = document.getElementById('headerIcon');
+  const currentName = document.getElementById('currentName');
+  const currentPath = document.getElementById('currentPath');
+  const searchWrap = document.getElementById('searchWrap');
+  const entryList = document.getElementById('entryList');
+
+  // 应用程序视图
+  if(activeDirId==='apps'){
+    headerIcon.textContent = '📱';
+    currentName.textContent = '应用程序';
+    currentPath.style.display = 'none';
+    searchWrap.style.display = 'block';
+    entryList.innerHTML = `<div class="app-grid">${installedApps.map(a=>`
+      <div class="app-tile">
+        <div class="app-icon">${a.icon}</div>
+        <div class="app-name">${a.name}</div>
+      </div>
+    `).join('')}</div>`;
+    return;
+  }
+
+  // 快捷启动视图
+  if(activeDirId==='quick'){
+    headerIcon.textContent = '⚡';
+    currentName.textContent = '快捷启动';
+    currentPath.style.display = 'none';
+    searchWrap.style.display = 'none';
+    let html = `
+      <div class="drop-zone" id="dropZone">
+        <div class="dz-text">📥 拖放程序到此处</div>
+        <div class="dz-hint">支持 .exe、.lnk、从应用程序列表拖入</div>
+      </div>`;
+    if(quickLaunch.length){
+      html += `<div class="app-grid">${quickLaunch.map(a=>`
+        <div class="app-tile">
+          <div class="app-icon">${a.icon}</div>
+          <div class="app-name">${a.name}</div>
+        </div>
+      `).join('')}</div>`;
+    }else{
+      html += `<div class="empty-state"><div class="es-icon">⚡</div><div class="es-text">还没有快捷方式，拖放程序进来吧</div></div>`;
+    }
+    entryList.innerHTML = html;
+
+    // 模拟拖放
+    const dz = document.getElementById('dropZone');
+    if(dz){
+      dz.addEventListener('dragover', e=>{e.preventDefault();dz.classList.add('drag-over')});
+      dz.addEventListener('dragleave', ()=>{dz.classList.remove('drag-over')});
+      dz.addEventListener('drop', e=>{
+        e.preventDefault();dz.classList.remove('drag-over');
+        quickLaunch.push({name:'新程序', icon:'🔷'});
+        renderContent();
+        showToast('已添加到快捷启动');
+      });
+      dz.addEventListener('click', ()=>{
+        quickLaunch.push({name:'新程序', icon:'🔷'});
+        renderContent();
+        showToast('已添加到快捷启动（模拟）');
+      });
+    }
+    return;
+  }
+
+  // 目录视图
+  const data = dirData[activeDirId];
+  if(!data){entryList.innerHTML='';return}
+  headerIcon.textContent = data.icon;
+  currentName.textContent = data.name;
+  currentPath.style.display = 'block';
+  currentPath.textContent = data.path;
+  searchWrap.style.display = 'block';
+
+  if(!data.entries.length){
+    entryList.innerHTML = `<div class="empty-state"><div class="es-icon">📭</div><div class="es-text">此目录为空</div></div>`;
+    return;
+  }
+  entryList.innerHTML = `<div class="grid">${data.entries.map(e=>`
+    <div class="entry ${e.type}">
+      <div class="e-icon">${e.icon}</div>
+      <div>
+        <div class="e-name">${e.name}</div>
+        <div class="e-meta">${e.meta}</div>
+      </div>
+    </div>
+  `).join('')}</div>`;
+}
+
+// ── 事件 ──
+document.getElementById('rail').addEventListener('click', e=>{
+  // 删除自定义目录
+  const del = e.target.closest('.delete-x');
+  if(del){
+    e.stopPropagation();
+    const id = del.dataset.del;
+    const d = customDirs.find(x=>x.id===id);
+    customDirs = customDirs.filter(x=>x.id!==id);
+    if(activeDirId===id) activeDirId = builtinDirs[0].id;
+    renderRail(); renderContent();
+    showToast(`已移除「${d?.name}」`);
+    return;
+  }
+
+  // 切换
+  const btn = e.target.closest('.dir-btn');
+  if(!btn) return;
+  activeDirId = btn.dataset.dir;
+  renderRail(); renderContent();
+});
+
+// 添加弹窗
+const overlay = document.getElementById('overlay');
+document.getElementById('addBtn').addEventListener('click', ()=>{
+  document.getElementById('dirNameInput').value = '';
+  document.getElementById('dirPathInput').value = '';
+  overlay.classList.remove('hidden');
+  document.getElementById('dirNameInput').focus();
+});
+document.getElementById('btnCancel').addEventListener('click', ()=>overlay.classList.add('hidden'));
+overlay.addEventListener('click', e=>{if(e.target===overlay) overlay.classList.add('hidden')});
+document.getElementById('btnOK').addEventListener('click', ()=>{
+  const name = document.getElementById('dirNameInput').value.trim();
+  const path = document.getElementById('dirPathInput').value.trim();
+  if(!name){showToast('请输入显示名称');return}
+  if(!path){showToast('请输入目录路径');return}
+  const id = 'custom_'+nextId++;
+  customDirs.push({id, name, icon:'📁', path});
+  dirData[id] = {name, path, icon:'📁', entries:[
+    {type:'folder',name:'子目录',icon:'📁',meta:'2 项'},
+    {type:'file',name:'文件.txt',icon:'📝',meta:'1 KB'},
+  ]};
+  activeDirId = id;
+  renderRail(); renderContent();
+  overlay.classList.add('hidden');
+  showToast(`已添加「${name}」`);
+});
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.remove('hidden');
+  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.add('hidden'),1800);
+}
+
+// 搜索过滤
+document.getElementById('searchInput').addEventListener('input', function(){
+  const q = this.value.toLowerCase();
+  if(activeDirId==='apps'){
+    const filtered = installedApps.filter(a=>a.name.toLowerCase().includes(q));
+    document.getElementById('entryList').innerHTML = `<div class="app-grid">${filtered.map(a=>`
+      <div class="app-tile"><div class="app-icon">${a.icon}</div><div class="app-name">${a.name}</div></div>
+    `).join('')}</div>`;
+  }
+});
+
+renderRail(); renderContent();
+</script>
+
+</body>
+</html>

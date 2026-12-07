@@ -1,0 +1,22 @@
+.tools/
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+
+# Generated releases and local build artifacts
+/artifacts/
+/publish/
+*.log
+*.tmp
+
+# Machine-local preferences and user data
+/.claude/settings.local.json
+/config/userdata.ini
+.env
+.env.*
+!.env.example
+!.env.template
+Thumbs.db
+Desktop.ini
