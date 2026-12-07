@@ -2,7 +2,7 @@
 
 轻量级 Windows 桌面快捷面板，集中访问应用、目录、下载与浏览器书签。
 
-基于 **.NET 8 / WPF** 构建，当前版本为 **1.1.0**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
+基于 **.NET 8 / WPF** 构建，当前版本为 **1.2.0**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
 
 ## 功能
 
@@ -10,7 +10,7 @@
 - 应用程序、常用程序、快捷启动及目录分组。
 - 下载目录入口与 Chrome 书签浏览、搜索、多配置切换。
 - 深浅色主题、配色与面板透明度设置。
-- 关于 / 版本页面，展示构建信息、复制版本信息及离线更新日志。
+- 关于 / 版本页面，展示构建信息、复制版本信息、离线更新日志，并手动检查和下载新版。
 
 ![面板预览](docs/panel-theme-light.png)
 
@@ -46,6 +46,8 @@ dotnet run --project tests/DesktopOrganizer.WindowsChecks -c Release -- --about-
 第二条命令在 Windows 上检查实际版本页，覆盖独立设置窗口、Dock 内嵌设置、主题切换及窗口布局，并在 `artifacts/version-checks` 输出结果与截图。
 
 ## 发布
+
+正式版本从 [GitHub Releases](https://github.com/aceleisureman/DeskIsle/releases/latest) 下载。`master` 推送后自动验证并发布新版本；`dev` 生成开发构建，不更新正式下载入口。发布新版本前须更新根目录版本号和更新日志，详细流程见 [版本管理说明](docs/version-management.md)。
 
 ```powershell
 dotnet publish src/DesktopOrganizer/DesktopOrganizer.csproj -c Release -r win-x64 --self-contained true -o publish

@@ -30,6 +30,10 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     private double _panelOpacity;
     private bool _isPanelOpacityDragging;
     private bool _panelOpacitySavePending;
+    private readonly GitHubReleaseClient _updateClient = new();
+    private bool _isCheckingUpdates;
+    private string _updateStatusText = "手动检查 GitHub 正式版本更新。";
+    private ReleaseUpdate? _availableUpdate;
 
     public ObservableCollection<ShortcutItem> Shortcuts => _data.Shortcuts;
     public ObservableCollection<DirectoryGroup> DirectoryGroups => _data.DirectoryGroups;
@@ -48,6 +52,11 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     public ICommand ResetAppearanceCommand { get; }
     public AppVersionInfo VersionInfo => AppVersionInfo.Current;
     public ICommand CopyVersionInfoCommand { get; }
+    public ICommand CheckForUpdatesCommand { get; }
+    public ICommand OpenUpdateDownloadCommand { get; }
+    public string UpdateStatusText => _updateStatusText;
+    public string CheckForUpdatesLabel => _isCheckingUpdates ? "正在检查…" : "检查更新";
+    public bool HasAvailableUpdate => _availableUpdate is not null;
 
     public SettingsViewModel(
         AppSettings settings,
@@ -80,7 +89,61 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         ApplyHotKeyCommand = new RelayCommand(_ => ApplyHotKey());
         ResetAppearanceCommand = new RelayCommand(_ => ResetAppearance());
         CopyVersionInfoCommand = new RelayCommand(_ => CopyVersionInfo());
+        CheckForUpdatesCommand = new RelayCommand(async _ => await CheckForUpdatesAsync(), _ => !_isCheckingUpdates);
+        OpenUpdateDownloadCommand = new RelayCommand(_ => OpenUpdateDownload(), _ => HasAvailableUpdate && !_isCheckingUpdates);
         _ = RefreshAutoStartAsync();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_isCheckingUpdates) return;
+        _isCheckingUpdates = true;
+        _availableUpdate = null;
+        _updateStatusText = "正在获取最新版本信息…";
+        NotifyUpdateChanged();
+        try
+        {
+            var result = await _updateClient.CheckAsync(VersionInfo.Version);
+            _updateStatusText = result.Message;
+            if (result.Status == UpdateCheckStatus.UpdateAvailable) _availableUpdate = result.Release;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"检查更新失败：{ex}");
+            _updateStatusText = "检查更新失败，请稍后重试。";
+        }
+        finally
+        {
+            _isCheckingUpdates = false;
+            NotifyUpdateChanged();
+        }
+    }
+
+    private void OpenUpdateDownload()
+    {
+        if (_availableUpdate is null || _isCheckingUpdates) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_availableUpdate.ReleaseUrl.AbsoluteUri)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"打开更新页面失败：{ex}");
+            _updateStatusText = "无法打开浏览器，请检查系统默认浏览器设置。";
+            OnPropertyChanged(nameof(UpdateStatusText));
+        }
+    }
+
+    private void NotifyUpdateChanged()
+    {
+        OnPropertyChanged(nameof(UpdateStatusText));
+        OnPropertyChanged(nameof(CheckForUpdatesLabel));
+        OnPropertyChanged(nameof(HasAvailableUpdate));
+        (CheckForUpdatesCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        (OpenUpdateDownloadCommand as RelayCommand)?.RaiseCanExecuteChanged();
     }
 
     private async Task RefreshAutoStartAsync()

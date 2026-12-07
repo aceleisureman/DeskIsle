@@ -1091,6 +1091,34 @@
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <TextBlock Text="版本更新" Style="{StaticResource GroupLabel}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{Binding UpdateStatusText}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                            <WrapPanel>
+                                <Button Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource Win11Button}" Margin="0,0,8,0"
+                                        AutomationProperties.Name="检查正式版本更新">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{x:Static local:IconLibrary.Refresh}" Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0"
+                                              Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                                        <TextBlock Text="{Binding CheckForUpdatesLabel}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding OpenUpdateDownloadCommand}" Content="前往下载" AutomationProperties.Name="在浏览器打开新版下载页面">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Win11Button}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
                             <TextBlock Text="版本与运行环境" Style="{StaticResource GroupLabel}" Margin="0,0,0,14"/>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
