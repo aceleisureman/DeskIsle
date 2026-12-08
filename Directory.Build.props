@@ -1,6 +1,6 @@
 <Project>
   <!-- 所有项目共用此版本；发布时可通过 -p:Version=... 显式覆盖。 -->
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">1.4.0</Version>
+    <Version Condition="'$(Version)' == ''">1.4.1</Version>
   </PropertyGroup>
 </Project>

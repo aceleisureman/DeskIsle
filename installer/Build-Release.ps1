@@ -39,6 +39,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Release 发布失败。' }
 & (Join-Path $PSScriptRoot 'Build-Installer.ps1') -SourceDirectory $publish -OutputDirectory $installerOutput -Version $version
 & (Join-Path $PSScriptRoot 'Verify-Installer.ps1') -PackageDirectory $installerOutput
 
+# 检查实际嵌入发布程序的助手，并使用生产环境相同的 Windows PowerShell 5.1。
+$helperAssembly = [Reflection.Assembly]::LoadFile((Join-Path $publish 'DesktopOrganizer.dll'))
+$helperResource = $helperAssembly.GetManifestResourceStream('DesktopOrganizer.InstallUpdate.ps1')
+if ($null -eq $helperResource) { throw '发布程序缺少安装助手资源。' }
+$helperReader = [IO.StreamReader]::new($helperResource, [Text.Encoding]::UTF8)
+try { $helperSource = $helperReader.ReadToEnd() } finally { $helperReader.Dispose() }
+$helperScript = Join-Path $installerOutput 'InstallUpdate.embedded.ps1'
+[IO.File]::WriteAllText($helperScript, $helperSource, [Text.UTF8Encoding]::new($true))
+& (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe') -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass `
+    -File (Join-Path $PSScriptRoot 'Verify-UpdateHelper.ps1') `
+    -PackagePath (Join-Path $installerOutput ('DesktopOrganizer-' + $version + '-win-x64.msi')) `
+    -HelperScriptPath $helperScript -Version $version -OutputDirectory (Join-Path $installerOutput 'update-helper-checks')
+if ($LASTEXITCODE -ne 0) { throw '安装助手验证失败，已停止生成发布资产。' }
+
 $msiName = 'DesktopOrganizer-' + $version + '-win-x64.msi'
 $zipName = 'DesktopOrganizer-' + $version + '-win-x64.zip'
 $msiPath = Join-Path $assets $msiName
@@ -86,4 +100,4 @@ Get-ChildItem -LiteralPath $assets -File | Where-Object Extension -ne '.sha256' 
     version = $version; tag = $tag; repository = $Repository; releaseUrl = $releaseUrl
     assets = @($msiName, $zipName, ($msiName + '.sha256'), ($zipName + '.sha256'), 'latest.json', 'SHA256SUMS.txt')
 } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'release-manifest.json') -Encoding utf8
-[pscustomobject]@{ Version = $version; Assets = $assets; InstallerVerified = $true } | ConvertTo-Json
+[pscustomobject]@{ Version = $version; Assets = $assets; InstallerVerified = $true; UpdateHelperVerified = $true } | ConvertTo-Json

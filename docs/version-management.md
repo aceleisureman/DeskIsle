@@ -29,6 +29,8 @@ https://github.com/aceleisureman/DeskIsle/releases/latest/download/latest.json
 
 自动安装流程从 v1.3.0 开始提供；v1.2.0 及更早版本仍需从发布页面手动下载升级一次。不会在启动时自动联网检查或未经点击安装更新。
 
+v1.3.0 / v1.4.0 的更新助手存在 MSI 属性读取误判，正确安装包也可能提示“安装包与目标版本或产品不一致”。此问题已在 v1.4.1 修复；由于助手由当前运行的旧程序提取，这两个版本需先退出程序并手动运行 v1.4.1 或更高版本的 MSI 升级一次，之后再使用软件内更新。
+
 | 情况 | 处理方式 |
 |---|---|
 | 下载失败、超时、校验失败或取消 | 保持当前程序运行，可重试或打开 **发布页面** 手动下载 |
@@ -79,6 +81,8 @@ pwsh -File installer/Build-Release.ps1 -OutputDirectory artifacts/local-release-
 ```
 
 脚本会发布程序、生成 MSI、只读验证包内文件与哈希、生成便携 ZIP 和更新清单；不会执行安装、启动应用或向 GitHub 上传文件。
+
+打包流程还会提取发布程序内嵌的更新助手，在 Windows PowerShell 5.1 x64 中执行其 MSI 属性、产品及架构校验函数。检查正确安装包以及错误版本、错误产品和错误架构；检查失败即停止发布，不执行安装。报告保存在 `installer/update-helper-checks/verification.json`。
 
 安装包从待打包的 EXE 和 DLL 中核对版本，自动设置包名、MSI 产品版本、升级范围和安装界面页脚。兼容保留 `-Version` 参数；显式版本与程序不一致时，在创建输出目录前终止。MSI 采用三段数字版本；预发布后缀（如 `-beta`）须先转为正式版本，`+` 后的构建元数据不参与 MSI 版本比较。
 

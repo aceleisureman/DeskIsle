@@ -87,14 +87,35 @@ function Read-MsiProperty($Database, [string]$Name) {
     $view = $Database.OpenView($sql)
     $record = $null
     try {
-        $view.Execute()
+        # Windows PowerShell 5.1 会把 COM void 返回的空值写入成功流。
+        # 必须抑制 Execute/Close 的输出，保证调用方只收到一个属性字符串。
+        [void]$view.Execute()
         $record = $view.Fetch()
         if ($null -eq $record) { throw ('安装包缺少属性：' + $Name) }
         return [string]$record.StringData(1)
     } finally {
-        $view.Close()
+        [void]$view.Close()
         if ($null -ne $record) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($record) | Out-Null }
         [Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) | Out-Null
+    }
+}
+
+function Assert-MsiPackageIdentity($Database, [string]$Version, [string]$UpgradeCode) {
+    $actualVersion = Read-MsiProperty $Database 'ProductVersion'
+    $actualUpgradeCode = Read-MsiProperty $Database 'UpgradeCode'
+    if ($actualVersion -cne $Version) {
+        throw ('安装包版本不一致（目标 {0}，实际 {1}）。' -f $Version, $actualVersion)
+    }
+    if ($actualUpgradeCode -ine $UpgradeCode) {
+        throw ('安装包产品标识不一致（目标 {0}，实际 {1}）。' -f $UpgradeCode, $actualUpgradeCode)
+    }
+    $summary = $null
+    try {
+        $summary = $Database.SummaryInformation(0)
+        $template = $summary.GetType().InvokeMember('Property', 'GetProperty', $null, $summary, @(7))
+        if ([string]$template -notmatch '^x64;') { throw '安装包不是 Windows x64 版本。' }
+    } finally {
+        if ($null -ne $summary) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary) | Out-Null }
     }
 }
 
@@ -166,17 +187,12 @@ try {
 
     $msi = $null
     $database = $null
-    $summary = $null
     try {
         $msi = New-Object -ComObject WindowsInstaller.Installer
         $database = $msi.OpenDatabase($packagePath, 0)
-        if ((Read-MsiProperty $database 'ProductVersion') -cne [string]$request.Version -or
-            (Read-MsiProperty $database 'UpgradeCode') -ine $expectedUpgradeCode) { throw '安装包与目标版本或产品不一致。' }
-        $summary = $database.SummaryInformation(0)
-        $template = $summary.GetType().InvokeMember('Property', 'GetProperty', $null, $summary, @(7))
-        if ([string]$template -notmatch '^x64;') { throw '安装包不是 Windows x64 版本。' }
+        Assert-MsiPackageIdentity $database ([string]$request.Version) $expectedUpgradeCode
     } finally {
-        foreach ($item in @($summary, $database, $msi)) {
+        foreach ($item in @($database, $msi)) {
             if ($null -ne $item) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($item) | Out-Null }
         }
     }

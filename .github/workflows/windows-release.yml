@@ -63,6 +63,7 @@ jobs:
             artifacts/release/release-manifest.json
             artifacts/release/release-notes.md
             artifacts/release/installer/verification.json
+            artifacts/release/installer/update-helper-checks/verification.json
           if-no-files-found: error
           retention-days: 14
       - name: Upload test results

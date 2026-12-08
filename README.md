@@ -2,7 +2,7 @@
 
 轻量级 Windows 桌面快捷面板，集中访问应用、目录、下载与浏览器书签。
 
-基于 **.NET 8 / WPF** 构建，当前版本为 **1.4.0**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
+基于 **.NET 8 / WPF** 构建，当前版本为 **1.4.1**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
 
 ## 功能
 
@@ -54,6 +54,8 @@ dotnet run --project tests/DesktopOrganizer.WindowsChecks -c Release -- --search
 ## 发布
 
 正式版本从 [GitHub Releases](https://github.com/aceleisureman/DeskIsle/releases/latest) 下载。`master` 推送后自动验证并发布新版本；`dev` 生成开发构建，不更新正式下载入口。发布新版本前须更新根目录版本号和更新日志，详细流程见 [版本管理说明](docs/version-management.md)。
+
+从 v1.3.0 / v1.4.0 升级时，请先退出程序，再手动运行新版 MSI 安装包一次。这两个旧版本内嵌的更新助手存在安装包校验误判，v1.4.1 已修复；重复点击旧版本的“下载并安装”无法替换旧助手。
 
 ```powershell
 dotnet publish src/DesktopOrganizer/DesktopOrganizer.csproj -c Release -r win-x64 --self-contained true -o publish
