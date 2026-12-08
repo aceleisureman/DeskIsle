@@ -42,7 +42,6 @@ public partial class ShellPanelWindow
             return;
         }
 
-        CloseFoldersFlyout();
         CloseSettingsPage();
         IsBookmarksPageOpen = true;
         MainPageContent.Visibility = Visibility.Collapsed;

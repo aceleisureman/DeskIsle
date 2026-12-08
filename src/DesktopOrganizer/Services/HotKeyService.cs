@@ -12,7 +12,15 @@ internal sealed class HotKeyService : IDisposable
 {
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_NOREPEAT = 0x4000;
-    private int _hotKeyId = 1;
+    private readonly int _firstHotKeyId;
+    private int _hotKeyId;
+
+    /// <summary>每个热键占用相邻的两个消息 ID，用于安全替换注册。</summary>
+    public HotKeyService(int firstHotKeyId = 1)
+    {
+        _firstHotKeyId = firstHotKeyId;
+        _hotKeyId = firstHotKeyId;
+    }
 
     public HwndSource? Source { get; set; }
     public HotKeyCombo? Current { get; private set; }
@@ -32,7 +40,7 @@ internal sealed class HotKeyService : IDisposable
             return null;
 
         // 先用另一个 ID 注册，失败时原热键保持有效。
-        var nextId = _hotKeyId == 1 ? 2 : 1;
+        var nextId = _hotKeyId == _firstHotKeyId ? _firstHotKeyId + 1 : _firstHotKeyId;
         if (!RegisterHotKey(Source.Handle, nextId, (uint)combo.Modifiers | MOD_NOREPEAT, (uint)combo.VirtualKey))
         {
             return Current is null ? "热键注册失败，可能已被其它程序占用。"

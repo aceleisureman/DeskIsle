@@ -100,6 +100,7 @@ internal sealed class ModernMenuItem : ToolStripMenuItem
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
         var w = Width;

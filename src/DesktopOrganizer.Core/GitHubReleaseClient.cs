@@ -73,7 +73,7 @@ public sealed class GitHubReleaseClient
             var latest = Version.Parse(release!.Version);
             var isNewer = latest.CompareTo(current) > 0 || latest.Equals(current) && currentIsPrerelease;
             return isNewer
-                ? new(UpdateCheckStatus.UpdateAvailable, $"发现新版本 v{release.Version}，可前往 GitHub 下载。", release)
+                ? new(UpdateCheckStatus.UpdateAvailable, $"发现新版本 v{release.Version}，可下载并安装。", release)
                 : new(UpdateCheckStatus.UpToDate, $"当前已是最新版本（v{current!.ToString(3)}）。", release);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

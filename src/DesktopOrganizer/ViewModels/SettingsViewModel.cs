@@ -17,6 +17,7 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     private readonly AppSettings _settings;
     private readonly PanelDataService _data;
     private readonly HotKeyService _hotKey;
+    private readonly HotKeyService _mainPanelHotKey;
     private readonly Action _applyTheme;
     private readonly Action<double> _applyOpacity;
 
@@ -26,14 +27,12 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     private int _autoStartReadVersion;
     private bool _hotKeyEnabled;
     private string _hotKeyText;
+    private bool _mainPanelHotKeyEnabled;
+    private string _mainPanelHotKeyText;
     private string _selectedTheme;
     private double _panelOpacity;
     private bool _isPanelOpacityDragging;
     private bool _panelOpacitySavePending;
-    private readonly GitHubReleaseClient _updateClient = new();
-    private bool _isCheckingUpdates;
-    private string _updateStatusText = "手动检查 GitHub 正式版本更新。";
-    private ReleaseUpdate? _availableUpdate;
 
     public ObservableCollection<ShortcutItem> Shortcuts => _data.Shortcuts;
     public ObservableCollection<DirectoryGroup> DirectoryGroups => _data.DirectoryGroups;
@@ -49,31 +48,34 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     public ICommand MoveDirectoryGroupUpCommand { get; }
     public ICommand MoveDirectoryGroupDownCommand { get; }
     public ICommand ApplyHotKeyCommand { get; }
+    public ICommand ApplyMainPanelHotKeyCommand { get; }
     public ICommand ResetAppearanceCommand { get; }
     public AppVersionInfo VersionInfo => AppVersionInfo.Current;
     public ICommand CopyVersionInfoCommand { get; }
-    public ICommand CheckForUpdatesCommand { get; }
-    public ICommand OpenUpdateDownloadCommand { get; }
-    public string UpdateStatusText => _updateStatusText;
-    public string CheckForUpdatesLabel => _isCheckingUpdates ? "正在检查…" : "检查更新";
-    public bool HasAvailableUpdate => _availableUpdate is not null;
+    public AppUpdateViewModel Updates { get; }
 
     public SettingsViewModel(
         AppSettings settings,
         PanelDataService data,
         HotKeyService hotKey,
+        HotKeyService mainPanelHotKey,
         Action applyTheme,
-        Action<double> applyOpacity)
+        Action<double> applyOpacity,
+        AppUpdateViewModel? updates = null)
     {
         _settings = settings;
         _data = data;
         _hotKey = hotKey;
+        _mainPanelHotKey = mainPanelHotKey;
         _applyTheme = applyTheme;
         _applyOpacity = applyOpacity;
+        Updates = updates ?? new AppUpdateViewModel();
 
         _autoStart = settings.AutoStart;
         _hotKeyEnabled = settings.HotKeyEnabled;
         _hotKeyText = settings.HotKeyCombo;
+        _mainPanelHotKeyEnabled = mainPanelHotKey.Current is not null;
+        _mainPanelHotKeyText = settings.MainPanelHotKeyCombo;
         _selectedTheme = ThemePalette.IsKnown(settings.ThemeColor) ? settings.ThemeColor : ThemePalette.Options[0].Hex;
         _panelOpacity = Math.Clamp(settings.PanelOpacity, 0.3, 1.0);
 
@@ -87,63 +89,12 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         MoveDirectoryGroupUpCommand = new RelayCommand(p => MoveDirectoryGroup(p as DirectoryGroup, -1), p => CanMoveDirectoryGroup(p as DirectoryGroup, -1));
         MoveDirectoryGroupDownCommand = new RelayCommand(p => MoveDirectoryGroup(p as DirectoryGroup, 1), p => CanMoveDirectoryGroup(p as DirectoryGroup, 1));
         ApplyHotKeyCommand = new RelayCommand(_ => ApplyHotKey());
+        ApplyMainPanelHotKeyCommand = new RelayCommand(_ => ApplyMainPanelHotKey());
         ResetAppearanceCommand = new RelayCommand(_ => ResetAppearance());
         CopyVersionInfoCommand = new RelayCommand(_ => CopyVersionInfo());
-        CheckForUpdatesCommand = new RelayCommand(async _ => await CheckForUpdatesAsync(), _ => !_isCheckingUpdates);
-        OpenUpdateDownloadCommand = new RelayCommand(_ => OpenUpdateDownload(), _ => HasAvailableUpdate && !_isCheckingUpdates);
+        if (settings.MainPanelHotKeyEnabled && !_mainPanelHotKeyEnabled && mainPanelHotKey.Source is not null)
+            SetStatus("主界面快捷键未生效，请在快捷键页面更换组合后保存。", isError: true);
         _ = RefreshAutoStartAsync();
-    }
-
-    private async Task CheckForUpdatesAsync()
-    {
-        if (_isCheckingUpdates) return;
-        _isCheckingUpdates = true;
-        _availableUpdate = null;
-        _updateStatusText = "正在获取最新版本信息…";
-        NotifyUpdateChanged();
-        try
-        {
-            var result = await _updateClient.CheckAsync(VersionInfo.Version);
-            _updateStatusText = result.Message;
-            if (result.Status == UpdateCheckStatus.UpdateAvailable) _availableUpdate = result.Release;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"检查更新失败：{ex}");
-            _updateStatusText = "检查更新失败，请稍后重试。";
-        }
-        finally
-        {
-            _isCheckingUpdates = false;
-            NotifyUpdateChanged();
-        }
-    }
-
-    private void OpenUpdateDownload()
-    {
-        if (_availableUpdate is null || _isCheckingUpdates) return;
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_availableUpdate.ReleaseUrl.AbsoluteUri)
-            {
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"打开更新页面失败：{ex}");
-            _updateStatusText = "无法打开浏览器，请检查系统默认浏览器设置。";
-            OnPropertyChanged(nameof(UpdateStatusText));
-        }
-    }
-
-    private void NotifyUpdateChanged()
-    {
-        OnPropertyChanged(nameof(UpdateStatusText));
-        OnPropertyChanged(nameof(CheckForUpdatesLabel));
-        OnPropertyChanged(nameof(HasAvailableUpdate));
-        (CheckForUpdatesCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (OpenUpdateDownloadCommand as RelayCommand)?.RaiseCanExecuteChanged();
     }
 
     private async Task RefreshAutoStartAsync()
@@ -209,6 +160,38 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         {
             if (_hotKeyText == value) return;
             _hotKeyText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool MainPanelHotKeyEnabled
+    {
+        get => _mainPanelHotKeyEnabled;
+        set
+        {
+            if (_mainPanelHotKeyEnabled == value) return;
+            _mainPanelHotKeyEnabled = value;
+            OnPropertyChanged();
+
+            if (!value)
+            {
+                _mainPanelHotKey.Clear();
+                _settings.MainPanelHotKeyEnabled = false;
+                SaveWithStatus("主界面快捷键已停用。");
+                return;
+            }
+
+            ApplyMainPanelHotKey();
+        }
+    }
+
+    public string MainPanelHotKeyText
+    {
+        get => _mainPanelHotKeyText;
+        set
+        {
+            if (_mainPanelHotKeyText == value) return;
+            _mainPanelHotKeyText = value;
             OnPropertyChanged();
         }
     }
@@ -385,7 +368,10 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
             return;
         }
 
-        var error = _hotKey.Apply(combo);
+        var error = combo.Modifiers == _mainPanelHotKey.Current?.Modifiers
+            && combo.VirtualKey == _mainPanelHotKey.Current?.VirtualKey
+            ? "此组合已用于打开主界面，请选择不同的快捷键。"
+            : _hotKey.Apply(combo);
         if (error is not null)
         {
             SetStatus(error, isError: true);
@@ -401,6 +387,37 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         _hotKeyText = combo.Format();
         OnPropertyChanged(nameof(HotKeyText));
         SaveWithStatus($"热键已生效：{combo.Format()}");
+    }
+
+    private void ApplyMainPanelHotKey()
+    {
+        if (!HotKeyCombo.TryParse(_mainPanelHotKeyText, out var combo) || combo is null)
+        {
+            _mainPanelHotKeyEnabled = _mainPanelHotKey.Current is not null;
+            OnPropertyChanged(nameof(MainPanelHotKeyEnabled));
+            SetStatus("热键格式无效：至少需要一个修饰键和一个主键。", isError: true);
+            return;
+        }
+
+        var error = combo.Modifiers == _hotKey.Current?.Modifiers
+            && combo.VirtualKey == _hotKey.Current?.VirtualKey
+            ? "此组合已用于快捷启动，请选择不同的快捷键。"
+            : _mainPanelHotKey.Apply(combo);
+        if (error is not null)
+        {
+            _mainPanelHotKeyEnabled = _mainPanelHotKey.Current is not null;
+            OnPropertyChanged(nameof(MainPanelHotKeyEnabled));
+            SetStatus(error, isError: true);
+            return;
+        }
+
+        _settings.MainPanelHotKeyCombo = combo.Format();
+        _settings.MainPanelHotKeyEnabled = true;
+        _mainPanelHotKeyEnabled = true;
+        _mainPanelHotKeyText = combo.Format();
+        OnPropertyChanged(nameof(MainPanelHotKeyEnabled));
+        OnPropertyChanged(nameof(MainPanelHotKeyText));
+        SaveWithStatus($"主界面快捷键已生效：{combo.Format()}");
     }
 
     private int _saveStatusVersion;

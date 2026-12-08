@@ -29,11 +29,20 @@
     </Content>
   </ItemGroup>
   <ItemGroup>
+    <None Remove="Assets\Fonts\NotoSansSC\*.otf" />
+    <Resource Include="Assets\Fonts\NotoSansSC\*.otf" />
+    <None Update="Assets\Fonts\NotoSansSC\OFL.txt;Assets\Fonts\NotoSansSC\SOURCE.json;Assets\Fonts\NotoSansSC\README.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="DesktopOrganizer.CHANGELOG.md" />
+    <EmbeddedResource Include="Services\InstallUpdate.ps1" LogicalName="DesktopOrganizer.InstallUpdate.ps1" />
   </ItemGroup>
 
   <!-- 编译时写入程序集，发布、复制或安装均保留原始编译时间。 -->
@@ -48,7 +57,7 @@
 
   <!-- dotnet watch 默认监听 C#；界面文件变化也需要重新构建并启动。 -->
   <ItemGroup>
-    <Watch Include="@(Page);@(ApplicationDefinition);..\..\CHANGELOG.md;..\..\Directory.Build.props" />
+    <Watch Include="@(Page);@(ApplicationDefinition);Services\InstallUpdate.ps1;..\..\CHANGELOG.md;..\..\Directory.Build.props" />
   </ItemGroup>
 
 </Project>

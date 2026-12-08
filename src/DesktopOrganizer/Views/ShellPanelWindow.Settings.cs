@@ -18,7 +18,6 @@ public partial class ShellPanelWindow
 
     internal async void ShowSettingsPage(SettingsViewModel viewModel)
     {
-        CloseFoldersFlyout();
         CloseBrowserBookmarksFlyout();
         var version = ++_settingsPageVersion;
         IsSettingsPageOpen = true;
@@ -40,7 +39,11 @@ public partial class ShellPanelWindow
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 if (version != _settingsPageVersion || !IsSettingsPageOpen) return;
                 // 内嵌页复用面板底色，避免叠加一层背景遮住桌面。
-                _dockSettingsPage = new SettingsPage { Background = System.Windows.Media.Brushes.Transparent };
+                _dockSettingsPage = new SettingsPage
+                {
+                    IsDockHosted = true,
+                    Background = System.Windows.Media.Brushes.Transparent
+                };
                 SettingsPageHost.Content = _dockSettingsPage;
             }
             _dockSettingsPage.DataContext = viewModel;
