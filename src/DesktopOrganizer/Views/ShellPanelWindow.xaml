@@ -14,6 +14,12 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         Background="Transparent"
+        FontFamily="{DynamicResource UIFont}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Grayscale"
+        RenderOptions.BitmapScalingMode="HighQuality"
         KeyDown="OnKeyDown"
         MouseEnter="OnMouseEnter"
         MouseLeave="OnMouseLeave">
@@ -28,17 +34,25 @@
         </ControlTemplate>
         <Style x:Key="BookmarkProfilePicker" TargetType="ComboBox">
             <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Background" Value="{DynamicResource BrushRaised}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BrushDivider}"/>
+            <Setter Property="MaxDropDownHeight" Value="240"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid x:Name="PickerSurface">
-                            <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton Focusable="False" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="PickerButton" Background="{DynamicResource BrushRaised}" BorderBrush="{DynamicResource BrushDivider}" BorderThickness="1" CornerRadius="9" Padding="12,10">
-                                            <TextBlock Text="⌄" HorizontalAlignment="Right" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                        <Border x:Name="PickerButton" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="1" CornerRadius="9" Padding="12,6">
+                                            <Path Data="M1 1L5 5L9 1" Width="10" Height="6" Stretch="Uniform"
+                                                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.4"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PickerButton" Property="Background" Value="{DynamicResource BrushHover}"/></Trigger>
@@ -47,16 +61,25 @@
                                 </ToggleButton.Template>
                             </ToggleButton>
                             <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              Margin="12,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                              Margin="12,6,30,6" VerticalAlignment="Center" IsHitTestVisible="False"/>
                             <Popup x:Name="PART_Popup" IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                   Placement="Bottom" AllowsTransparency="True" Focusable="False">
-                                <Border Background="{DynamicResource BrushRaised}" BorderBrush="{DynamicResource BrushDivider}" BorderThickness="1"
-                                        CornerRadius="9" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ScrollViewer MaxHeight="240" CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+                                    Placement="Bottom" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                    AllowsTransparency="True" Focusable="False" VerticalOffset="4">
+                                <Border Background="{DynamicResource MenuGlassFill}" BorderBrush="{DynamicResource MenuStroke}" BorderThickness="1"
+                                        CornerRadius="9" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        UseLayoutRounding="True" SnapsToDevicePixels="True"
+                                        TextElement.FontFamily="{DynamicResource UIFont}"
+                                        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale">
+                                    <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" Focusable="False"
+                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
                                 </Border>
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/></Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource BrushTextPrimary}"/></Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="PickerSurface" Property="Opacity" Value="0.55"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -69,10 +92,14 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ComboBoxItem">
-                                    <Border x:Name="Choice" Padding="10,8" Background="Transparent" CornerRadius="6"><ContentPresenter/></Border>
+                                    <Border x:Name="Choice" Padding="10,8" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6"><ContentPresenter/></Border>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource BrushHover}"/></Trigger>
                                         <Trigger Property="IsSelected" Value="True"><Setter TargetName="Choice" Property="Background" Value="{DynamicResource BrushAccentSofter}"/></Trigger>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Choice" Property="Background" Value="{DynamicResource BrushHover}"/>
+                                            <Setter TargetName="Choice" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Choice" Property="Opacity" Value="0.4"/></Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Setter.Value>
@@ -84,19 +111,9 @@
         <Geometry x:Key="BrowserBookmarksIcon">M6 3h12v18l-6-4-6 4z</Geometry>
         <Geometry x:Key="BrowserBookmarksBackIcon">M14 5l-7 7 7 7</Geometry>
         <Geometry x:Key="BrowserBookmarksCloseIcon">M6 6l12 12 M18 6L6 18</Geometry>
-        <Style x:Key="BookmarkToolTip" TargetType="ToolTip">
-            <Setter Property="Background" Value="{DynamicResource MenuGlassFill}"/>
-            <Setter Property="Foreground" Value="{DynamicResource MenuInk}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource MenuStroke}"/>
+        <Style x:Key="BookmarkToolTip" TargetType="ToolTip" BasedOn="{StaticResource AppToolTip}">
             <Setter Property="MaxWidth" Value="420"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToolTip">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" Padding="12,10" CornerRadius="9"><ContentPresenter/></Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Padding" Value="12,10"/>
         </Style>
         <Style x:Key="BrowserBookmarkRow" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -155,7 +172,6 @@
         <SolidColorBrush x:Key="BrushTileBgHover" Color="#F2EAF1FC"/>
 
         <!-- ═══════ 字体 ═══════ -->
-        <FontFamily x:Key="UIFont">MiSans, Microsoft YaHei UI, Segoe UI</FontFamily>
 
         <!-- ═══════ 区块标题（已固定 / 最近使用 / 全部） ═══════ -->
         <Style x:Key="SectionHeaderStyle" TargetType="{x:Type TextBlock}">
@@ -179,6 +195,7 @@
 
         <!-- ═══════ 侧栏目录按钮（含 SVG Path 图标） ═══════ -->
         <Style x:Key="RailDirButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
@@ -190,7 +207,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="8"/>
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent"/>
                             <!-- 左侧激活条 -->
                             <Border x:Name="ActiveBar"
                                     Width="3" Height="16"
@@ -233,6 +250,14 @@
                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BrushAccentSofter}"/>
                                 <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
                                 <Setter Property="Foreground" Value="{DynamicResource BrushAccentBright}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.75"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -331,7 +356,7 @@
         </Style>
 
         <DataTemplate x:Key="WorkDirectoryTemplate" DataType="{x:Type models:UserDirectory}">
-            <Button Style="{StaticResource WorkDirectoryButton}" Click="OnFlyoutDirectoryClick"
+            <Button Style="{StaticResource WorkDirectoryButton}" Click="OnWorkDirectoryClick"
                     Command="{Binding DataContext.SwitchDirectoryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                     CommandParameter="{Binding}">
                 <Button.ContextMenu>
@@ -380,8 +405,8 @@
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="{TemplateBinding Content}" FontSize="12" FontWeight="Normal" Margin="0,4,0,0"
-                                               TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale"
+                                    <TextBlock Text="{TemplateBinding Content}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0"
+                                               TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
                                                Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"/>
                                 </StackPanel>
                                 </Grid>
@@ -447,6 +472,7 @@
 
         <!-- ═══════ 圆形图标按钮（齿轮等） ═══════ -->
         <Style x:Key="RoundIconButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="36"/>
             <Setter Property="Height" Value="36"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -458,6 +484,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bg"
                                 CornerRadius="10"
+                                BorderBrush="Transparent" BorderThickness="1"
                                 Background="{TemplateBinding Background}">
                             <Viewbox Width="18" Height="18">
                                 <Path Data="{TemplateBinding Tag}"
@@ -474,6 +501,14 @@
                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BrushHover}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Opacity" Value="0.75"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -482,6 +517,7 @@
 
         <!-- ═══════ 主圆形加号按钮 ═══════ -->
         <Style x:Key="PrimaryFabButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="40"/>
             <Setter Property="Height" Value="40"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -511,6 +547,14 @@
                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BrushAccentSoft}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource BrushAccentBright}"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource BrushTextPrimary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Opacity" Value="0.75"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -532,6 +576,7 @@
         </Style>
 
         <Style x:Key="DirectoryLetterButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="24"/>
             <Setter Property="Height" Value="22"/>
             <Setter Property="Margin" Value="0,1"/>
@@ -545,7 +590,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6" BorderBrush="Transparent" BorderThickness="1">
                             <TextBlock Text="{TemplateBinding Content}"
                                        Foreground="{TemplateBinding Foreground}"
                                        FontSize="{TemplateBinding FontSize}"
@@ -557,6 +602,14 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource BrushAccentSoft}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource BrushAccentBright}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Opacity" Value="0.75"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -845,7 +898,7 @@
             Background="{DynamicResource BrushBg}"
             BorderBrush="{DynamicResource BrushSurfaceStroke}"
             BorderThickness="1">
-        <Grid PreviewMouseDown="OnPanelPreviewMouseDown">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
@@ -962,17 +1015,12 @@
                                   StrokeEndLineCap="Round"/>
                         </Viewbox>
                         <Grid>
-                            <TextBox x:Name="SearchBox"
+                            <TextBox x:Name="SearchBox" Style="{StaticResource AppSearchTextBox}"
                                      AutomationProperties.Name="搜索当前页面"
                                      MinHeight="26" AcceptsReturn="False" AcceptsTab="False"
                                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Foreground="{DynamicResource BrushTextPrimary}"
                                      FontSize="13"
-                                     FontFamily="{StaticResource UIFont}"
-                                     VerticalContentAlignment="Center"
-                                     CaretBrush="{DynamicResource BrushAccentBright}"/>
+                                     FontFamily="{StaticResource UIFont}"/>
                             <TextBlock Text="{Binding SearchPlaceholder}"
                                        Foreground="{DynamicResource BrushTextTertiary}"
                                        FontSize="12"
@@ -1295,7 +1343,7 @@
                                                         </Grid>
                                                     </Border>
                                                     <TextBlock Text="{Binding Name}"
-                                                               FontSize="11"
+                                                               FontSize="11" FontWeight="SemiBold"
                                                                Foreground="{DynamicResource BrushTextSecondary}"
                                                                FontFamily="{StaticResource UIFont}"
                                                                HorizontalAlignment="Center" TextAlignment="Center"
@@ -1370,7 +1418,7 @@
                                                                     </Grid>
                                                                 </Border>
                                                                 <TextBlock Text="{Binding Name}"
-                                                                           FontSize="11"
+                                                                           FontSize="11" FontWeight="SemiBold"
                                                                            Foreground="{DynamicResource BrushTextSecondary}"
                                                                            FontFamily="{StaticResource UIFont}"
                                                                            HorizontalAlignment="Center" TextAlignment="Center"
@@ -1564,14 +1612,11 @@
                     <Border Width="1" Height="30" Margin="6,0" Background="{DynamicResource BrushDivider}"/>
                     <Button x:Name="FoldersDockButton" Content="工作目录"
                             Tag="{x:Static local:DockIcons.Folder}" Click="OnFoldersDockClick"
-                            ToolTip="展开工作目录">
+                            ToolTip="打开工作目录页面">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource DockButton}">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ActiveDirectory.IsBuiltin}" Value="False">
-                                        <Setter Property="Selector.IsSelected" Value="True"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Visibility, ElementName=FoldersFlyout}" Value="Visible">
+                                    <DataTrigger Binding="{Binding IsWorkDirectoryView}" Value="True">
                                         <Setter Property="Selector.IsSelected" Value="True"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsBookmarksPageOpen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
@@ -1640,16 +1685,25 @@
                         </StackPanel>
                     </DockPanel>
                     <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource BrushRaised}" BorderThickness="1"
-                            BorderBrush="{DynamicResource BrushDivider}" CornerRadius="12" Padding="12,9" Margin="0,0,0,8">
+                            CornerRadius="12" Padding="12,9" Margin="0,0,0,8">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrushDivider}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BrushTextPrimary}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <Path Data="{x:Static local:IconLibrary.Search}" Width="15" Height="15" Stretch="Uniform"
                                   Stroke="{DynamicResource BrushTextTertiary}" StrokeThickness="1.4" HorizontalAlignment="Left"/>
-                            <TextBox x:Name="BrowserBookmarksSearch" Grid.Column="1" FontSize="13"
-                                     Background="Transparent" BorderThickness="0" Padding="0"
-                                     Foreground="{DynamicResource BrushTextPrimary}" CaretBrush="{DynamicResource BrushTextPrimary}"
+                            <TextBox x:Name="BrowserBookmarksSearch" Grid.Column="1" FontSize="13" Style="{StaticResource AppSearchTextBox}"
                                      AutomationProperties.Name="搜索书签名称、网址或文件夹" TextChanged="OnBrowserBookmarksSearchChanged"/>
                             <TextBlock Grid.Column="1" Text="搜索书签名称、网址或文件夹" IsHitTestVisible="False"
+                                       VerticalAlignment="Center"
                                        Foreground="{DynamicResource BrushTextTertiary}" FontSize="13"
                                        Visibility="{Binding Text, ElementName=BrowserBookmarksSearch, Converter={x:Static local:EmptyToVisConverter.Instance}}"/>
                         </Grid>
@@ -1779,71 +1833,6 @@
                 </Grid>
             </Border>
 
-            <!-- 目录浮层留在窗口内，鼠标进入菜单时不会触发面板离开。 -->
-            <Border x:Name="FoldersFlyout" Grid.Row="0" Panel.ZIndex="10"
-                    Width="440" MaxHeight="480" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                    Margin="18,12,18,10" Padding="16" CornerRadius="22" Visibility="Collapsed"
-                    Background="{DynamicResource BrushRailBg}" BorderBrush="{DynamicResource BrushSurfaceStroke}" BorderThickness="1">
-                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
-                <Border.Effect><DropShadowEffect Color="#60718D" BlurRadius="28" ShadowDepth="8" Opacity="0.2"/></Border.Effect>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="4,2,4,14">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource RoundIconButton}"
-                                Background="{DynamicResource BrushAccentSofter}" Foreground="{DynamicResource BrushAccent}"
-                                Tag="{x:Static local:IconLibrary.Plus}" ToolTip="添加目录"
-                                AutomationProperties.Name="添加目录" Click="OnAddDirClick"/>
-                        <StackPanel VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="工作目录" FontSize="16" FontWeight="SemiBold"
-                                           FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource BrushTextPrimary}"/>
-                                <Border Padding="7,2" Margin="9,0,0,0" CornerRadius="6"
-                                        VerticalAlignment="Center" Background="{DynamicResource BrushAccentSofter}">
-                                    <TextBlock Text="{Binding CustomDirectories.Count}" FontSize="10" Foreground="{DynamicResource BrushAccent}"/>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock Text="让每个项目，都有自己的位置" FontSize="11" Margin="0,5,0,0" Foreground="{DynamicResource BrushTextTertiary}"/>
-                        </StackPanel>
-                    </DockPanel>
-                    <Border Grid.Row="1" Padding="18,28" CornerRadius="14"
-                            Background="{DynamicResource BrushAccentSofter}">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CustomDirectories.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel HorizontalAlignment="Center">
-                            <Viewbox Width="30" Height="30" HorizontalAlignment="Center" Margin="0,0,0,12">
-                                <Path Data="{x:Static local:IconLibrary.FolderOpen}" Stroke="{DynamicResource BrushAccent}"
-                                      StrokeThickness="1.5" Fill="Transparent" StrokeLineJoin="Round"/>
-                            </Viewbox>
-                            <TextBlock Text="添加第一个工作目录" FontSize="13" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" Foreground="{DynamicResource BrushTextPrimary}"/>
-                            <TextBlock Text="点击右上角 +，收纳常用项目文件夹" Margin="0,7,0,0"
-                                       FontSize="11" Foreground="{DynamicResource BrushTextTertiary}"/>
-                        </StackPanel>
-                    </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
-                        <ItemsControl ItemsSource="{Binding CustomDirectories}"
-                                      ItemTemplate="{StaticResource WorkDirectoryTemplate}"/>
-                    </ScrollViewer>
-                    <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BrushDivider}"
-                            Margin="4,12,4,0" Padding="0,12,0,0">
-                        <TextBlock Text="进入后可在左侧切换目录 · 右键管理" FontSize="10"
-                                   Foreground="{DynamicResource BrushTextTertiary}"/>
-                    </Border>
-                </Grid>
-            </Border>
         </Grid>
     </Border>
 </Window>

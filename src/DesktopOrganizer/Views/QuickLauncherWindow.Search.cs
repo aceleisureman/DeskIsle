@@ -102,34 +102,67 @@ public partial class QuickLauncherWindow
         RenewIconRequests();
         _displayedQuery = null;
         SearchSection.Visibility = Visibility.Collapsed;
-        ContentScroll.Visibility = Visibility.Visible;
+        HomeSection.Visibility = Visibility.Visible;
         var selectedPath = SelectedItem?.Path;
-        var recent = _data.RecentApps.Where(app => !string.IsNullOrWhiteSpace(app.ExePath))
-            .OrderByDescending(app => app.LastUsed).Take(RecentLimit)
+        var keepPinnedSelection = PinnedList.IsKeyboardFocusWithin;
+        var allRecent = _data.RecentApps.Where(app => !string.IsNullOrWhiteSpace(app.ExePath))
+            .OrderByDescending(app => app.LastUsed).ToArray();
+        var recent = allRecent.Take(_recentExpanded ? allRecent.Length : RecentLimit)
             .Select(app => GetLauncherItem(app.Name, app.ExePath!, app.Icon)).ToArray();
-        var pinned = _data.PinnedApps.Where(app => !string.IsNullOrWhiteSpace(app.ExePath)).ToArray();
-        var shownPinned = (_pinnedExpanded ? pinned : pinned.Take(TileColumns))
-            .Select(app => GetLauncherItem(app.Name, app.ExePath!, app.Icon)).ToArray();
+        RefreshPinnedItems();
         _refreshing = true;
         try
         {
             if (RecentList.ItemsSource is not LauncherItem[] previousRecent || !previousRecent.SequenceEqual(recent))
                 RecentList.ItemsSource = recent;
-            if (PinnedList.ItemsSource is not LauncherItem[] previousPins || !previousPins.SequenceEqual(shownPinned))
-                PinnedList.ItemsSource = shownPinned;
-            var previousPinned = shownPinned.FirstOrDefault(item => item.Path == selectedPath);
-            RecentList.SelectedItem = recent.FirstOrDefault(item => item.Path == selectedPath)
-                ?? (previousPinned is null ? recent.FirstOrDefault() : null);
-            PinnedList.SelectedItem = RecentList.SelectedItem is null ? previousPinned ?? shownPinned.FirstOrDefault() : null;
+            var previousPinned = keepPinnedSelection ? PinnedList.SelectedItem as LauncherItem
+                : PinnedList.Items.Cast<LauncherItem>().FirstOrDefault(item => item.Path == selectedPath);
+            RecentList.SelectedItem = keepPinnedSelection && previousPinned is not null ? null
+                : recent.FirstOrDefault(item => item.Path == selectedPath)
+                    ?? (previousPinned is null ? recent.FirstOrDefault() : null);
+            PinnedList.SelectedItem = RecentList.SelectedItem is null ? previousPinned ?? PinnedList.Items.Cast<LauncherItem>().FirstOrDefault() : null;
+            SearchResults.SelectedIndex = -1;
         }
         finally { _refreshing = false; }
-        RecentHeading.Text = "最近打开";
-        RecentCount.Text = string.Empty;
-        PinnedExpand.Visibility = pinned.Length > TileColumns ? Visibility.Visible : Visibility.Collapsed;
-        PinnedExpand.Content = _pinnedExpanded ? "收起" : $"全部 ({pinned.Length})";
-        PinnedSection.Visibility = pinned.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RecentHeading.Text = _recentExpanded ? "全部最近" : "最近使用";
+        RecentCount.Text = allRecent.Length == 0 ? string.Empty : $"{recent.Length} 个应用";
+        RecentMore.Visibility = !_recentExpanded && allRecent.Length > RecentLimit ? Visibility.Visible : Visibility.Collapsed;
+        RecentCollapse.Visibility = _recentExpanded ? Visibility.Visible : Visibility.Collapsed;
         EmptyRecent.Visibility = recent.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyRecent.Text = "暂无最近打开的应用";
+        QueueLauncherSizeUpdate();
+        QueueVisibleIcons();
+    }
+
+    private void RefreshPinnedItems()
+    {
+        var selectedPath = (PinnedList.SelectedItem as LauncherItem)?.Path;
+        var selectedIndex = PinnedList.SelectedIndex;
+        var keepFocus = PinnedList.IsKeyboardFocusWithin;
+        var pinned = _data.PinnedApps.Where(app => !string.IsNullOrWhiteSpace(app.ExePath))
+            .Select(app => GetLauncherItem(app.Name, app.ExePath!, app.Icon)).ToArray();
+        var wasRefreshing = _refreshing;
+        _refreshing = true;
+        try
+        {
+            if (PinnedList.ItemsSource is not LauncherItem[] previous || !previous.SequenceEqual(pinned))
+                PinnedList.ItemsSource = pinned;
+            PinnedList.SelectedItem = pinned.FirstOrDefault(item => item.Path == selectedPath)
+                ?? (keepFocus && pinned.Length > 0 ? pinned[Math.Clamp(selectedIndex, 0, pinned.Length - 1)] : null);
+        }
+        finally { _refreshing = wasRefreshing; }
+        PinnedCount.Text = pinned.Length == 0 ? string.Empty : pinned.Length.ToString();
+        PinnedSection.Height = pinned.Length == 0 ? 46 : 76;
+        EmptyPinned.Visibility = pinned.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PinnedScroll.Visibility = pinned.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        PinnedNavigation.Visibility = pinned.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdatePinnedNavigation();
+        if (keepFocus && !PinnedList.IsKeyboardFocusWithin)
+        {
+            if (pinned.Length > 0) FocusLauncherItem(PinnedList, PinnedList.SelectedIndex);
+            else SearchBox.Focus();
+        }
+        QueueLauncherSizeUpdate();
         QueueVisibleIcons();
     }
 
@@ -140,9 +173,11 @@ public partial class QuickLauncherWindow
         var query = SearchBox.Text.Trim();
         if (query.Length == 0) { ShowHomeItems(); return; }
         RenewIconRequests();
-        ContentScroll.Visibility = Visibility.Collapsed;
+        HomeSection.Visibility = Visibility.Collapsed;
         SearchSection.Visibility = Visibility.Visible;
+        QueueLauncherSizeUpdate();
         SearchResults.IsEnabled = false;
+        QueueVisibleIcons();
         // 输入期间保留上一帧，避免每个字符都触发亮度、提示和空状态切换。
         if (_displayedQuery is null)
         {
@@ -222,7 +257,11 @@ public partial class QuickLauncherWindow
         try
         {
             resetRows = UpdateSearchRows(results);
-            SearchResults.SelectedItem = results.FirstOrDefault(item => item.Path == keepSelection) ?? results.FirstOrDefault();
+            // 底部正在使用键盘导航时，异步搜索结果不能抢走其选中状态。
+            SearchResults.SelectedItem = PinnedList.IsKeyboardFocusWithin ? null
+                : results.FirstOrDefault(item => item.Path == keepSelection) ?? results.FirstOrDefault();
+            if (!PinnedList.IsKeyboardFocusWithin) PinnedList.SelectedIndex = -1;
+            RecentList.SelectedIndex = -1;
         }
         finally { _refreshing = false; }
         SearchResults.IsEnabled = true;
@@ -287,7 +326,11 @@ public partial class QuickLauncherWindow
 
     private void OnLauncherItemLoaded(object sender, RoutedEventArgs e) => LoadPresentation(sender);
     private void OnLauncherItemDataChanged(object sender, DependencyPropertyChangedEventArgs e) => LoadPresentation(sender);
-    private void OnSearchResultsScrollChanged(object sender, ScrollChangedEventArgs e) => QueueVisibleIcons();
+    private void OnLauncherScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, PinnedScroll)) UpdatePinnedNavigation();
+        QueueVisibleIcons();
+    }
 
     private void QueueVisibleIcons()
     {
@@ -304,7 +347,8 @@ public partial class QuickLauncherWindow
                     Visit(VisualTreeHelper.GetChild(node, i));
             }
             if (SearchSection.IsVisible && SearchResults.IsEnabled) Visit(SearchResults);
-            else if (ContentScroll.IsVisible) { Visit(RecentList); Visit(PinnedList); }
+            else if (ContentScroll.IsVisible) Visit(RecentList);
+            if (PinnedList.IsVisible) Visit(PinnedList);
         }));
     }
 
@@ -312,10 +356,11 @@ public partial class QuickLauncherWindow
     {
         if (_closed || !IsVisible || sender is not FrameworkElement { IsVisible: true, DataContext: LauncherItem item } element
             || item.IconReady || item.PendingVersion == _iconVersion) return;
-        var searching = SearchSection.IsVisible;
+        var pinned = PinnedList.IsAncestorOf(element);
+        var searching = !pinned && SearchSection.IsVisible;
         if (searching && (!SearchResults.IsEnabled || _displayedQuery != SearchBox.Text.Trim())) return;
         // 虚拟化预取行和被 ScrollViewer 裁掉的卡片仍可能 IsVisible=true，仅排队实际可见项目。
-        FrameworkElement viewport = searching ? SearchResults : ContentScroll;
+        FrameworkElement viewport = pinned ? PinnedScroll : searching ? SearchResults : ContentScroll;
         try
         {
             if (!element.TransformToAncestor(viewport).TransformBounds(new Rect(element.RenderSize))

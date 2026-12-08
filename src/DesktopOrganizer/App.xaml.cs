@@ -21,10 +21,12 @@ public partial class App : System.Windows.Application
     private ITaskbarInfoProvider? _provider;
     private ExperimentalTaskbarEmbedder? _embedder;
     private AppSettings? _settings;
+    private AppUpdateViewModel? _updates;
     private PanelDataService? _panelData;
     private ShellPanelViewModel? _panelVm;
     private SettingsWindow? _settingsWindow;
     private HotKeyService? _hotKey;
+    private HotKeyService? _mainPanelHotKey;
     private DispatcherTimer? _repositionTimer;
     private DispatcherTimer? _themeTimer;
     private bool _lastLightTheme;
@@ -87,6 +89,7 @@ public partial class App : System.Windows.Application
             Log("OnStartup begin pid=" + Environment.ProcessId);
             AppSettings.PersistenceFailed += ReportSettingsError;
             _settings = AppSettings.Load();
+            _updates = new AppUpdateViewModel(_settings, ShutdownApp);
             PerfLogEnabled = _settings.PerfLog;
             // 先准备应用级颜色，避免窗口和列表模板初始化时找不到主题资源。
             RefreshTheme(force: true);
@@ -106,7 +109,6 @@ public partial class App : System.Windows.Application
             // 任务栏入口图标：主题自适应 + 外部文件热注入 + Win32 图标下发
             _iconService = new TaskbarIconService(_settings, Dispatcher);
             _iconService.Changed += ApplyTaskbarIcon;
-            _fakeButton.SetIconStyleChecked(_iconService.Style);
 
             // 初始化面板数据服务与 ViewModel
             _panelData = new PanelDataService(_settings);
@@ -178,8 +180,6 @@ public partial class App : System.Windows.Application
                 _controller.RequestCloseImmediate();
             };
 
-            _fakeButton.SetExperimentalEmbedChecked(_settings.ExperimentalTaskbarEmbed);
-
             // 托盘图标已禁用（不需要系统托盘）
             // _tray = new TrayService();
             // _tray.Initialize(_settings.ExperimentalTaskbarEmbed);
@@ -203,7 +203,6 @@ public partial class App : System.Windows.Application
             //         _controller.OnPanelEnter();
             //     }
             // };
-            // _tray.ExperimentalEmbedToggled += OnExperimentalEmbedToggled;
             // _tray.ExitClicked += ShutdownApp;
 
             // 先 Show 再尝试嵌入（需要 HWND）
@@ -393,8 +392,6 @@ public partial class App : System.Windows.Application
     private HotZoneWindow CreateEntryWindow()
     {
         var entry = new HotZoneWindow();
-        entry.IconReloadRequested += () => _iconService?.Reload();
-        entry.IconStyleRequested += style => _iconService?.SetStyle(style);
         entry.PointerEnteredHotZone += () =>
         {
             if (_quickLauncher?.IsVisible == true) return;
@@ -419,10 +416,8 @@ public partial class App : System.Windows.Application
             _controller?.OnPanelEnter();
         };
         entry.SettingsClicked += OpenSettings;
-        entry.ExperimentalEmbedToggled += OnExperimentalEmbedToggled;
         entry.ExitClicked += ShutdownApp;
         entry.PositionInvalidated += Reposition;
-        entry.SetExperimentalEmbedChecked(_settings?.ExperimentalTaskbarEmbed == true);
         return entry;
     }
 
@@ -485,16 +480,6 @@ public partial class App : System.Windows.Application
         _controller.RequestCloseImmediate();
     }
 
-    private void OnExperimentalEmbedToggled(bool enabled)
-    {
-        if (_settings is not null)
-        {
-            _settings.ExperimentalTaskbarEmbed = enabled;
-            _ = _settings.SaveAsync();
-        }
-        ApplyEmbedMode(enabled);
-    }
-
     private void ApplyEmbedMode(bool wantEmbed)
     {
         if (_fakeButton is null || _embedder is null) return;
@@ -507,8 +492,6 @@ public partial class App : System.Windows.Application
     {
         _embedder?.Detach();
         _usingEmbed = false;
-        // 用户偏好与实际模式分开；Explorer 恢复后仍可自动重试。
-        _fakeButton?.SetExperimentalEmbedChecked(_settings?.ExperimentalTaskbarEmbed == true);
     }
     private void LogFakeButton()
     {
@@ -703,6 +686,7 @@ public partial class App : System.Windows.Application
     private void SetupHotKey()
     {
         _hotKey = new HotKeyService();
+        _mainPanelHotKey = new HotKeyService(firstHotKeyId: 3);
         if (_panel is null) return;
 
         var hwnd = new System.Windows.Interop.WindowInteropHelper(_panel).EnsureHandle();
@@ -712,6 +696,9 @@ public partial class App : System.Windows.Application
 
         source.AddHook(_hotKey.HandleWindowMessage);
         _hotKey.Source = source;
+        source.AddHook(_mainPanelHotKey.HandleWindowMessage);
+        _mainPanelHotKey.Source = source;
+        _mainPanelHotKey.HotKeyPressed += ShowMainPanel;
         _hotKey.HotKeyPressed += () =>
         {
             if (_panelData is null || _panel?.IsChildDialogOpen == true) return;
@@ -731,6 +718,16 @@ public partial class App : System.Windows.Application
             var error = _hotKey.Apply(combo);
             if (error is not null) Log("hotkey: " + error);
         }
+        if (_settings is { MainPanelHotKeyEnabled: true }
+            && HotKeyCombo.TryParse(_settings.MainPanelHotKeyCombo, out var mainCombo)
+            && mainCombo is not null)
+        {
+            var error = mainCombo.Modifiers == _hotKey.Current?.Modifiers
+                && mainCombo.VirtualKey == _hotKey.Current?.VirtualKey
+                ? "主界面快捷键与快捷启动重复，请在设置中修改。"
+                : _mainPanelHotKey.Apply(mainCombo);
+            if (error is not null) Log("main panel hotkey: " + error);
+        }
         // 空闲时准备 HWND 和索引；不显示窗口、不抢焦点，首次热键不再承担全部初始化。
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
@@ -740,19 +737,24 @@ public partial class App : System.Windows.Application
         }));
     }
 
+    private void ShowMainPanel()
+    {
+        if (_forceExit || _panel is null || _controller is null || _panel.IsChildDialogOpen) return;
+        _quickLauncher?.Dismiss();
+        Reposition();
+        if (!_controller.IsOpen) _controller.Toggle();
+        else _panel.SetPanelVisible(true);
+        _controller.OnPanelEnter();
+        _panel.Activate();
+        _panel.Focus();
+    }
+
     private QuickLauncherWindow? EnsureQuickLauncher()
     {
         if (_quickLauncher is not null || _panelData is null || _forceExit) return _quickLauncher;
         var launcher = new QuickLauncherWindow(_panelData);
         _quickLauncher = launcher;
-        launcher.MainPanelRequested += () =>
-        {
-            Reposition();
-            if (_controller?.IsOpen == false) _controller.Toggle();
-            else _panel?.SetPanelVisible(true);
-            _controller?.OnPanelEnter();
-            _panel?.Activate();
-        };
+        launcher.MainPanelRequested += ShowMainPanel;
         launcher.Closed += (_, _) => { if (ReferenceEquals(_quickLauncher, launcher)) _quickLauncher = null; };
         var accent = _lastAccent ?? System.Windows.Media.Colors.White;
         var palette = PanelPalette.Create(_lastLightTheme, accent, _lastAppearance);
@@ -768,16 +770,16 @@ public partial class App : System.Windows.Application
 
     private void OpenDockSettings()
     {
-        if (_settings is null || _panelData is null || _hotKey is null || _panel is null) return;
+        if (_settings is null || _panelData is null || _hotKey is null || _mainPanelHotKey is null || _panel is null) return;
         _panel.ShowSettingsPage(new SettingsViewModel(
-            _settings, _panelData, _hotKey,
+            _settings, _panelData, _hotKey, _mainPanelHotKey,
             () => RefreshTheme(force: true),
-            ApplyPanelOpacity));
+            ApplyPanelOpacity, _updates));
     }
 
     private void OpenSettings()
     {
-        if (_settings is null || _panelData is null || _hotKey is null) return;
+        if (_settings is null || _panelData is null || _hotKey is null || _mainPanelHotKey is null) return;
 
         if (_settingsWindow is null || !_settingsWindow.IsLoaded)
         {
@@ -785,8 +787,9 @@ public partial class App : System.Windows.Application
                 _settings,
                 _panelData,
                 _hotKey,
+                _mainPanelHotKey,
                 () => RefreshTheme(force: true),
-                ApplyPanelOpacity);
+                ApplyPanelOpacity, _updates);
             _settingsWindow = new SettingsWindow
             {
                 DataContext = vm,
@@ -896,7 +899,9 @@ public partial class App : System.Windows.Application
     {
         Log("ShutdownApp");
         _forceExit = true;
+        _updates?.CancelForShutdown();
         _hotKey?.Dispose();
+        _mainPanelHotKey?.Dispose();
         _repositionTimer?.Stop();
         _deactivationCloseTimer?.Stop();
         _taskbarHook?.Dispose();
@@ -950,6 +955,9 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _hotKey?.Dispose();
+        _mainPanelHotKey?.Dispose();
+        _updates?.CancelForShutdown();
         // 保存工作线程不依赖 Dispatcher；释放单实例锁前完成已提交的配置写入。
         _settings?.FlushPendingSavesAsync().GetAwaiter().GetResult();
         AppSettings.PersistenceFailed -= ReportSettingsError;

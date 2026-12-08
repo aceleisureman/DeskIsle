@@ -22,6 +22,12 @@ internal sealed class AppSettings
     /// <summary>全局热键组合文本，如 "Ctrl+Alt+S"。</summary>
     public string HotKeyCombo { get; set; } = "Ctrl+Alt+S";
 
+    /// <summary>打开主界面的全局热键是否启用。</summary>
+    public bool MainPanelHotKeyEnabled { get; set; } = true;
+
+    /// <summary>主界面热键，与快捷启动热键独立配置。</summary>
+    public string MainPanelHotKeyCombo { get; set; } = "Ctrl+Alt+D";
+
     /// <summary>主题色（强调色），预设色板 hex；UseSystemAccent 为 true 时忽略。</summary>
     public string ThemeColor { get; set; } = "#FFFFFF";
 
@@ -75,8 +81,11 @@ internal sealed class AppSettings
     /// <summary>从常用区移除的系统入口；不删除 Windows 的历史记录。</summary>
     public List<string> HiddenSystemRecentApps { get; set; } = new();
 
-    private static string SettingsPath =>
-        Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+    internal static string SettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DesktopOrganizer", "appsettings.json");
+
+    private string _settingsPath = SettingsPath;
 
     private static readonly object SaveLock = new();
     private static readonly JsonSerializerOptions SaveOptions = new() { WriteIndented = true };
@@ -93,34 +102,45 @@ internal sealed class AppSettings
     [JsonIgnore]
     public string? LastSaveError { get; private set; }
 
-    public static AppSettings Load()
+    public static AppSettings Load() =>
+        Load(SettingsPath, Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
+
+    internal static AppSettings Load(string settingsPath, string legacySettingsPath)
     {
+        // 用户目录中的主文件或备份一旦存在，就不再读取程序目录里的旧配置。
+        var sourcePath = File.Exists(settingsPath) || File.Exists(settingsPath + ".bak")
+            ? settingsPath : legacySettingsPath;
+        AppSettings settings;
         try
         {
-            if (!File.Exists(SettingsPath) && !File.Exists(SettingsPath + ".bak"))
+            if (!File.Exists(sourcePath) && !File.Exists(sourcePath + ".bak"))
             {
-                var defaults = new AppSettings();
+                var defaults = new AppSettings { _settingsPath = settingsPath };
                 _ = defaults.SaveAsync();
                 return defaults;
             }
 
-            return ReadSettings(SettingsPath);
+            settings = ReadSettings(sourcePath);
         }
         catch (Exception ex)
         {
             try
             {
-                var recovered = ReadSettings(SettingsPath + ".bak");
-                recovered._preserveBackup = true;
+                settings = ReadSettings(sourcePath + ".bak");
+                settings._preserveBackup = true;
                 PersistenceFailed?.Invoke($"配置读取失败，已从备份恢复：{ex.Message}");
-                return recovered;
             }
             catch
             {
                 PersistenceFailed?.Invoke($"配置及备份无法读取，暂用默认设置。本次运行暂停保存，以保护原文件：{ex.Message}");
-                return new AppSettings { _savingBlocked = true };
+                return new AppSettings { _settingsPath = settingsPath, _savingBlocked = true };
             }
         }
+
+        settings._settingsPath = settingsPath;
+        if (!string.Equals(sourcePath, settingsPath, StringComparison.OrdinalIgnoreCase))
+            _ = settings.SaveAsync(); // 保留旧文件，后续仅向用户目录写入。
+        return settings;
     }
 
     private static AppSettings ReadSettings(string path)
@@ -198,6 +218,8 @@ internal sealed class AppSettings
         AutoStart = AutoStart,
         HotKeyEnabled = HotKeyEnabled,
         HotKeyCombo = HotKeyCombo,
+        MainPanelHotKeyEnabled = MainPanelHotKeyEnabled,
+        MainPanelHotKeyCombo = MainPanelHotKeyCombo,
         ThemeColor = ThemeColor,
         AccentPreferenceVersion = AccentPreferenceVersion,
         ThemeMode = ThemeMode,
@@ -263,24 +285,25 @@ internal sealed class AppSettings
                     throw new IOException("原配置无法读取，本次运行已暂停保存，请先检查配置文件及备份。");
 
                 var json = JsonSerializer.SerializeToUtf8Bytes(snapshot, SaveOptions);
-                temporaryPath = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
+                temporaryPath = _settingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     stream.Write(json);
                     stream.Flush(flushToDisk: true);
                 }
 
-                if (File.Exists(SettingsPath))
+                if (File.Exists(_settingsPath))
                 {
                     // 恢复后的首次保存保留有效 .bak，把损坏主文件另存一份。
                     var backupPath = _preserveBackup
-                        ? SettingsPath + ".corrupt." + Guid.NewGuid().ToString("N")
-                        : SettingsPath + ".bak";
-                    File.Replace(temporaryPath, SettingsPath, backupPath);
+                        ? _settingsPath + ".corrupt." + Guid.NewGuid().ToString("N")
+                        : _settingsPath + ".bak";
+                    File.Replace(temporaryPath, _settingsPath, backupPath);
                 }
                 else
                 {
-                    File.Move(temporaryPath, SettingsPath);
+                    File.Move(temporaryPath, _settingsPath);
                 }
 
                 _preserveBackup = false;

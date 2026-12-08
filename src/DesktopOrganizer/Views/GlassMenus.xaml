@@ -12,12 +12,23 @@
     <SolidColorBrush x:Key="MenuStroke" Color="#26000000"/>
     <SolidColorBrush x:Key="MenuDivider" Color="#1A334155"/>
     <Style x:Key="MenuGlassSurface" TargetType="Border">
+        <Setter Property="TextElement.FontFamily" Value="{DynamicResource UIFont}"/>
+        <!-- 子菜单 Popup 有独立视觉树，在浮层表面补齐渲染设置。 -->
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+        <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
         <Setter Property="Background" Value="{DynamicResource MenuGlassFill}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource MenuStroke}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="5"/>
         <Setter Property="Margin" Value="12"/>
+    </Style>
+    <Style x:Key="MenuShadowSurface" TargetType="Border" BasedOn="{StaticResource MenuGlassSurface}">
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Effect">
             <Setter.Value><DropShadowEffect Color="#303C55" BlurRadius="18" ShadowDepth="4" Opacity="0.22"/></Setter.Value>
         </Setter>
@@ -33,7 +44,7 @@
         <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="Foreground" Value="{DynamicResource MenuInk}"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
+        <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Padding" Value="9,6"/>
@@ -71,12 +82,15 @@
                         <Popup x:Name="PART_Popup" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                Placement="Right" PlacementTarget="{Binding ElementName=ItemSurface}" HorizontalOffset="-7" VerticalOffset="-12"
                                AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                            <Border Style="{StaticResource MenuGlassSurface}" MinWidth="190">
-                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                              MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}">
-                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
-                                </ScrollViewer>
-                            </Border>
+                            <Grid>
+                                <Border Style="{StaticResource MenuShadowSurface}"/>
+                                <Border Style="{StaticResource MenuGlassSurface}" MinWidth="190">
+                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Grid>
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -102,6 +116,7 @@
         </Setter>
     </Style>
     <Style x:Key="ModernContextMenuStyle" TargetType="ContextMenu">
+        <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>
         <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource MenuInk}"/>
@@ -111,11 +126,14 @@
         <Setter Property="UseLayoutRounding" Value="True"/>
         <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="ContextMenu">
-                <Border Style="{StaticResource MenuGlassSurface}">
-                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
-                    </ScrollViewer>
-                </Border>
+                <Grid>
+                    <Border Style="{StaticResource MenuShadowSurface}"/>
+                    <Border Style="{StaticResource MenuGlassSurface}">
+                        <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </ControlTemplate></Setter.Value>
         </Setter>
     </Style>

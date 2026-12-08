@@ -5,17 +5,17 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Automation;
+using DesktopOrganizer.Services;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
 using Cursors = System.Windows.Input.Cursors;
 using Color = System.Windows.Media.Color;
-using FontFamily = System.Windows.Media.FontFamily;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace DesktopOrganizer.Views;
 
-/// <summary>白色玻璃风格的工作目录添加对话框。</summary>
+/// <summary>与面板主题一致的工作目录添加对话框。</summary>
 public partial class AddDirectoryDialog : Window
 {
     public string DirectoryName { get; private set; } = string.Empty;
@@ -24,12 +24,21 @@ public partial class AddDirectoryDialog : Window
     private readonly TextBox _pathBox;
     private readonly TextBlock _namePreview;
     private readonly TextBlock _errorText;
-    private static readonly Brush PrimaryText = Hex("#242934");
-    private static readonly Brush SecondaryText = Hex("#687384");
-    private static readonly Brush Accent = Hex("#2476E8");
+    private readonly Brush PrimaryText;
+    private readonly Brush SecondaryText;
+    private readonly Brush Accent;
 
-    public AddDirectoryDialog()
+    public AddDirectoryDialog() : this(null)
     {
+    }
+
+    public AddDirectoryDialog(PanelPalette? palette)
+    {
+        var colors = palette ?? PanelPalette.CreateGlass(Color.FromRgb(0x24, 0x76, 0xE8));
+        ThemeApplier.Apply(this, colors);
+        PrimaryText = (Brush)Resources["BrushTextPrimary"];
+        SecondaryText = (Brush)Resources["BrushTextSecondary"];
+        Accent = (Brush)Resources["BrushAccent"];
         Title = "添加工作目录";
         Width = 560;
         SizeToContent = SizeToContent.Height;
@@ -42,24 +51,37 @@ public partial class AddDirectoryDialog : Window
         Topmost = false;
         ShowActivated = true;
         Focusable = true;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
 
-        FontFamily = new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+        SetResourceReference(FontFamilyProperty, "UIFont");
 
         var border = new Border
         {
             CornerRadius = new CornerRadius(22),
-            Background = new LinearGradientBrush(
-                Color.FromArgb(252, 255, 255, 255), Color.FromArgb(246, 242, 246, 252), 90),
-            BorderBrush = Brushes.White,
+            Background = ThemeApplier.CreatePanelSurface(colors, 1.0),
+            BorderBrush = (Brush)Resources["BrushSurfaceStroke"],
             BorderThickness = new Thickness(1),
             Margin = new Thickness(16),
-            Padding = new Thickness(24),
-            RenderTransform = new TranslateTransform(),
+            Padding = new Thickness(24)
+        };
+        var surface = new Grid { RenderTransform = new TranslateTransform() };
+        // 阴影只绘制底板，避免把编辑框和文字一同送入离屏效果层。
+        surface.Children.Add(new Border
+        {
+            CornerRadius = border.CornerRadius,
+            Background = border.Background,
+            Margin = border.Margin,
+            IsHitTestVisible = false,
             Effect = new DropShadowEffect
             {
-                Color = Color.FromRgb(96, 113, 141), BlurRadius = 26, ShadowDepth = 6, Opacity = 0.2
+                Color = Colors.Black, BlurRadius = 26, ShadowDepth = 6, Opacity = 0.2
             }
-        };
+        });
+        surface.Children.Add(border);
 
         var stack = new StackPanel();
 
@@ -71,7 +93,7 @@ public partial class AddDirectoryDialog : Window
         heading.Children.Add(new Border
         {
             Width = 44, Height = 44, CornerRadius = new CornerRadius(13),
-            Background = Hex("#EAF2FF"), Child = FolderIcon(23)
+            Background = (Brush)Resources["BrushAccentSofter"], Child = FolderIcon(23)
         });
         var title = new StackPanel { Margin = new Thickness(13, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new TextBlock
@@ -90,9 +112,9 @@ public partial class AddDirectoryDialog : Window
         heading.Children.Add(title);
         var close = new Button
         {
-            Content = "×", Width = 30, Height = 30, FontSize = 20,
+            Content = "×", Width = 36, Height = 36, FontSize = 20,
             Foreground = SecondaryText, Background = Brushes.Transparent,
-            Style = GlassButtonStyle(Hex("#EAF0F8")), ToolTip = "关闭",
+            Style = GlassButtonStyle((Brush)Resources["BrushHover"]), ToolTip = "关闭",
             VerticalAlignment = VerticalAlignment.Top
         };
         AutomationProperties.SetName(close, "关闭添加工作目录");
@@ -116,39 +138,40 @@ public partial class AddDirectoryDialog : Window
         pathPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _pathBox = new TextBox
         {
-            Height = 42,
+            MinHeight = 40,
+            Style = (Style)FindResource("AppSearchTextBox"),
             FontSize = 13,
             Foreground = PrimaryText,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            CaretBrush = Accent,
+            CaretBrush = PrimaryText,
             VerticalContentAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(12, 0, 12, 0)
+            Padding = new Thickness(12, 4, 12, 4)
         };
         AutomationProperties.SetName(_pathBox, "目录路径");
         _pathBox.ToolTip = "粘贴文件夹路径，或点击右侧浏览按钮";
         var pathShell = new Border
         {
-            Height = 42,
+            MinHeight = 42,
             CornerRadius = new CornerRadius(11),
-            Background = Brushes.White,
-            BorderBrush = Hex("#DCE4EF"),
+            Background = (Brush)Resources["BrushInput"],
+            BorderBrush = (Brush)Resources["BrushDivider"],
             BorderThickness = new Thickness(1),
             Child = _pathBox
         };
-        _pathBox.GotKeyboardFocus += (_, _) => pathShell.BorderBrush = Accent;
-        _pathBox.LostKeyboardFocus += (_, _) => pathShell.BorderBrush = Hex("#DCE4EF");
+        _pathBox.GotKeyboardFocus += (_, _) => pathShell.BorderBrush = PrimaryText;
+        _pathBox.LostKeyboardFocus += (_, _) => pathShell.BorderBrush = (Brush)Resources["BrushDivider"];
         Grid.SetColumn(pathShell, 0);
         pathPanel.Children.Add(pathShell);
 
         var browseBtn = new Button
         {
             Content = "浏览…",
-            Width = 88, Height = 42,
+            Width = 88, MinHeight = 42,
             FontSize = 13,
-            Background = Hex("#EDF4FF"),
-            Foreground = Accent,
-            Style = GlassButtonStyle(Hex("#DEEAFE")),
+            Background = (Brush)Resources["BrushAccentSofter"],
+            Foreground = PrimaryText,
+            Style = GlassButtonStyle((Brush)Resources["BrushAccentSoft"]),
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
             Margin = new Thickness(0)
@@ -169,7 +192,7 @@ public partial class AddDirectoryDialog : Window
         var browseShell = new Border
         {
             Width = 88,
-            Height = 42,
+            MinHeight = 42,
             Margin = new Thickness(10, 0, 0, 0),
             CornerRadius = new CornerRadius(11),
             Child = browseBtn
@@ -216,15 +239,15 @@ public partial class AddDirectoryDialog : Window
             MinHeight = 72,
             Padding = new Thickness(12),
             CornerRadius = new CornerRadius(13),
-            Background = Hex("#EDF3FC"),
-            BorderBrush = Hex("#DDE8F7"),
+            Background = (Brush)Resources["BrushRaised"],
+            BorderBrush = (Brush)Resources["BrushDivider"],
             BorderThickness = new Thickness(1),
             Child = preview
         };
         stack.Children.Add(previewShell);
         _errorText = new TextBlock
         {
-            Foreground = Hex("#C73748"), FontSize = 11, TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Resources["BrushDanger"], FontSize = 11, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed
         };
         AutomationProperties.SetLiveSetting(_errorText, AutomationLiveSetting.Polite);
@@ -246,9 +269,9 @@ public partial class AddDirectoryDialog : Window
         {
             Content = "取消",
             Width = 84, Height = 40,
-            Background = Hex("#EDF1F7"),
+            Background = (Brush)Resources["BrushInput"],
             Foreground = PrimaryText,
-            Style = GlassButtonStyle(Hex("#E1E8F2")),
+            Style = GlassButtonStyle((Brush)Resources["BrushHover"]),
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
             FontSize = 13,
@@ -269,8 +292,8 @@ public partial class AddDirectoryDialog : Window
             Content = "添加目录",
             Width = 108, Height = 40,
             Background = Accent,
-            Foreground = Brushes.White,
-            Style = GlassButtonStyle(Hex("#1D65CE")),
+            Foreground = (Brush)Resources["BrushOnAccent"],
+            Style = GlassButtonStyle(Accent),
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
             FontSize = 13,
@@ -306,7 +329,7 @@ public partial class AddDirectoryDialog : Window
 
         stack.Children.Add(actions);
         border.Child = stack;
-        Content = border;
+        Content = surface;
 
         // 快捷键
         KeyDown += (_, e) =>
@@ -319,27 +342,20 @@ public partial class AddDirectoryDialog : Window
         {
             _pathBox.Focus();
             if (!SystemParameters.ClientAreaAnimation) return;
-            border.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
-            border.RenderTransform.BeginAnimation(TranslateTransform.YProperty,
+            surface.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+            surface.RenderTransform.BeginAnimation(TranslateTransform.YProperty,
                 new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180))
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         };
     }
 
-    private static Brush Hex(string value)
-    {
-        var brush = (Brush)new BrushConverter().ConvertFromInvariantString(value)!;
-        brush.Freeze();
-        return brush;
-    }
-
-    private static Viewbox FolderIcon(double size) => new()
+    private Viewbox FolderIcon(double size) => new()
     {
         Width = size, Height = size,
         HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         Child = new System.Windows.Shapes.Path
         {
-            Data = IconLibrary.FolderOpen, Stroke = Accent, StrokeThickness = 1.6, Fill = Brushes.Transparent,
+            Data = IconLibrary.FolderOpen, Stroke = PrimaryText, StrokeThickness = 1.6, Fill = Brushes.Transparent,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
         }
     };
@@ -360,13 +376,18 @@ public partial class AddDirectoryDialog : Window
         var template = new ControlTemplate(typeof(Button)) { VisualTree = surface };
         var hovered = new Trigger { Property = IsMouseOverProperty, Value = true };
         hovered.Setters.Add(new Setter(Border.BackgroundProperty, hover, "Surface"));
+        hovered.Setters.Add(new Setter(OpacityProperty, 0.9, "Surface"));
         template.Triggers.Add(hovered);
         var focused = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-        focused.Setters.Add(new Setter(Border.BorderBrushProperty, Hex("#86ADE8"), "Surface"));
+        focused.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("BrushTextPrimary"), "Surface"));
         template.Triggers.Add(focused);
         var pressed = new Trigger { Property = Button.IsPressedProperty, Value = true };
         pressed.Setters.Add(new Setter(OpacityProperty, 0.75, "Surface"));
         template.Triggers.Add(pressed);
+        var disabled = new Trigger { Property = IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(OpacityProperty, 0.4, "Surface"));
+        disabled.Setters.Add(new Setter(CursorProperty, Cursors.Arrow));
+        template.Triggers.Add(disabled);
         var style = new Style(typeof(Button));
         style.Setters.Add(new Setter(Button.TemplateProperty, template));
         style.Setters.Add(new Setter(Button.BorderBrushProperty, Brushes.Transparent));

@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -40,14 +39,7 @@ public partial class HotZoneWindow : Window
     /// <summary>右键菜单操作。</summary>
     public event Action? ShowClicked;
     public event Action? SettingsClicked;
-    public event Action<bool>? ExperimentalEmbedToggled;
     public event Action? ExitClicked;
-
-    /// <summary>请求重新解析图标（主题 / 外部文件）。</summary>
-    public event Action? IconReloadRequested;
-
-    /// <summary>用户切换图标样式。</summary>
-    public event Action<TaskbarIconStyle>? IconStyleRequested;
 
     public HotZoneWindow()
     {
@@ -134,7 +126,6 @@ public partial class HotZoneWindow : Window
             MarkImage.Visibility = Visibility.Visible;
         }
 
-        SetIconStyleChecked(style);
         UpdateBackground();
     }
 
@@ -179,13 +170,6 @@ public partial class HotZoneWindow : Window
         return image;
     }
 
-    public void SetIconStyleChecked(TaskbarIconStyle style)
-    {
-        StyleTilesItem.IsChecked = style == TaskbarIconStyle.Tiles;
-        StyleStackItem.IsChecked = style == TaskbarIconStyle.Stack;
-        StyleBrandItem.IsChecked = style == TaskbarIconStyle.Brand;
-    }
-
     /// <summary>把当前图标渲染成 HICON（调用方负责 DestroyIcon）。</summary>
     public IntPtr RenderIconHicon(int pixelSize)
     {
@@ -195,6 +179,7 @@ public partial class HotZoneWindow : Window
             IconHost.UpdateLayout();
 
             var visual = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
             using (var dc = visual.RenderOpen())
             {
                 var brush = new VisualBrush(IconHost)
@@ -289,11 +274,6 @@ public partial class HotZoneWindow : Window
         e.Handled = true;
     }
 
-    public void SetExperimentalEmbedChecked(bool enabled)
-    {
-        EmbedMenuItem.IsChecked = enabled;
-    }
-
     private void OnMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         Btn.ContextMenu.PlacementTarget = Btn;
@@ -304,23 +284,6 @@ public partial class HotZoneWindow : Window
     private void OnShowMenuClick(object sender, RoutedEventArgs e) => ShowClicked?.Invoke();
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => SettingsClicked?.Invoke();
-
-    private void OnReloadIconClick(object sender, RoutedEventArgs e) => IconReloadRequested?.Invoke();
-
-    private void OnIconStyleClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem item || item.Tag is not string raw)
-        {
-            return;
-        }
-
-        var style = TaskbarIconService.ParseStyle(raw);
-        SetIconStyleChecked(style);
-        IconStyleRequested?.Invoke(style);
-    }
-
-    private void OnEmbedMenuClick(object sender, RoutedEventArgs e) =>
-        ExperimentalEmbedToggled?.Invoke(EmbedMenuItem.IsChecked);
 
     private void OnExitMenuClick(object sender, RoutedEventArgs e) => ExitClicked?.Invoke();
 }

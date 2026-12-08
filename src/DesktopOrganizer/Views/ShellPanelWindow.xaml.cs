@@ -118,7 +118,6 @@ public partial class ShellPanelWindow : Window
         {
             if (e.PropertyName == nameof(ShellPanelViewModel.ActiveDirectory))
             {
-                CloseFoldersFlyout();
                 CloseSettingsPage();
                 CloseBrowserBookmarksFlyout();
             }
@@ -451,7 +450,6 @@ public partial class ShellPanelWindow : Window
     private void HidePanel()
     {
         if (!IsVisible || _fadeState == FadeState.Hiding) return;
-        CloseFoldersFlyout();
         CloseBrowserBookmarksFlyout();
         CloseSettingsPage();
 
@@ -617,14 +615,6 @@ public partial class ShellPanelWindow : Window
             return;
         }
 
-        if (FoldersFlyout.Visibility == Visibility.Visible)
-        {
-            CloseFoldersFlyout();
-            FoldersDockButton.Focus();
-            e.Handled = true;
-            return;
-        }
-
         if (SearchBox.IsVisible && SearchBox.Text.Length > 0)
         {
             ClearSearch();
@@ -638,7 +628,6 @@ public partial class ShellPanelWindow : Window
     private bool CanFocusSearch(bool requireActive = true)
         => IsVisible && IsEnabled && IsMouseOver && (!requireActive || IsActive)
            && _fadeState != FadeState.Hiding && !IsChildDialogOpen && !IsContextMenuOpen
-           && FoldersFlyout.Visibility != Visibility.Visible
            && BrowserBookmarksFlyout.Visibility != Visibility.Visible
            && !IsSettingsPageOpen
            && SearchBox.IsVisible && SearchBox.IsEnabled && !_isImeComposing
@@ -1230,44 +1219,13 @@ public partial class ShellPanelWindow : Window
         }
     }
 
-    // ═══ 底部 Dock · 工作目录浮层 ═══
+    // ═══ 底部 Dock · 工作目录标签页 ═══
     private void OnFoldersDockClick(object sender, RoutedEventArgs e)
     {
         CloseSettingsPage();
         CloseBrowserBookmarksFlyout();
-        if (FoldersFlyout.Visibility == Visibility.Visible)
-        {
-            CloseFoldersFlyout();
-            QueueSearchFocus();
-            return;
-        }
-
-        FoldersFlyout.Visibility = Visibility.Visible;
-        if (SystemParameters.ClientAreaAnimation)
-        {
-            FoldersFlyout.BeginAnimation(OpacityProperty,
-                FadeAnim(0, 1, 160, EasingMode.EaseOut));
-            FoldersFlyout.RenderTransform.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(180))
-                {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                });
-        }
-        FoldersFlyout.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-    }
-
-    private void CloseFoldersFlyout()
-    {
-        FoldersFlyout.Visibility = Visibility.Collapsed;
-        FoldersFlyout.BeginAnimation(OpacityProperty, null);
-        FoldersFlyout.RenderTransform.BeginAnimation(TranslateTransform.YProperty, null);
-    }
-
-    private void OnPanelPreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (FoldersFlyout.Visibility == Visibility.Visible
-            && !FoldersFlyout.IsMouseOver && !FoldersDockButton.IsMouseOver)
-            CloseFoldersFlyout();
+        _viewModel?.ShowWorkDirectories();
+        QueueSearchFocus();
     }
 
     private void OnBuiltinDockClick(object sender, RoutedEventArgs e)
@@ -1277,9 +1235,8 @@ public partial class ShellPanelWindow : Window
         QueueSearchFocus();
     }
 
-    private void OnFlyoutDirectoryClick(object sender, RoutedEventArgs e)
+    private void OnWorkDirectoryClick(object sender, RoutedEventArgs e)
     {
-        CloseFoldersFlyout();
         QueueSearchFocus();
     }
 
@@ -1315,9 +1272,8 @@ public partial class ShellPanelWindow : Window
     private void OnRequestAddDirectory()
     {
         CloseSettingsPage();
-        CloseFoldersFlyout();
         CloseBrowserBookmarksFlyout();
-        var dialog = new AddDirectoryDialog
+        var dialog = new AddDirectoryDialog(_palette)
         {
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,

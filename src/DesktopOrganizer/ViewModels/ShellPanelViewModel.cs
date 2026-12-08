@@ -49,6 +49,7 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
             if (!SetField(ref _activeDirectory, value)) return;
             OnActiveChanged();
             OnPropertyChanged(nameof(IsWorkDirectoryView));
+            OnPropertyChanged(nameof(EmptyStateText));
         }
     }
 
@@ -75,7 +76,7 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
 
     // 视图可见性（XAML 绑定）
     public bool IsDirectoryView => CurrentView == ActiveViewType.Directory;
-    public bool IsWorkDirectoryView => IsDirectoryView && ActiveDirectory is { IsBuiltin: false };
+    public bool IsWorkDirectoryView => IsDirectoryView && ActiveDirectory?.IsBuiltin != true;
     public bool IsAppsView => CurrentView == ActiveViewType.InstalledApps;
     public bool IsFrequentAppsView => CurrentView == ActiveViewType.FrequentApps;
     public bool IsQuickLaunchView => CurrentView == ActiveViewType.QuickLaunch;
@@ -232,6 +233,8 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
 
     public string EmptyStateText => IsFrequentAppsView
         ? (string.IsNullOrWhiteSpace(SearchText) ? "暂无常用程序记录" : "没有匹配的常用程序")
+        : IsWorkDirectoryView && ActiveDirectory is null
+        ? "还没有工作目录，请点击左侧“添加工作目录”"
         : DirectoryLoadError is not null
         ? "目录暂时无法访问"
         : string.IsNullOrWhiteSpace(SearchText) ? "此目录为空" : "没有匹配的项目";
@@ -332,6 +335,18 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
         ActiveDirectory = dir;
     }
 
+    /// <summary>进入工作目录标签页，默认选中列表中的第一个目录。</summary>
+    public void ShowWorkDirectories()
+    {
+        if (CustomDirectories.FirstOrDefault() is { } first)
+            SwitchDirectory(first);
+        else if (ActiveDirectory is not null)
+            ActiveDirectory = null;
+        else
+            OnActiveChanged();
+        SearchText = string.Empty;
+    }
+
     public void AddDirectoryConfirmed(string name, string path)
     {
         var dir = _dataService.AddUserDirectory(name, path);
@@ -350,12 +365,9 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
         if (dir == null || dir.IsBuiltin) return;
         _dataService.RemoveUserDirectory(dir.Id);
 
-        // 如果删除的是当前激活的，切到第一个内置
+        // 移除当前目录后继续留在工作目录页，选中剩余的第一个目录。
         if (ActiveDirectory?.Id == dir.Id)
-        {
-            var first = BuiltinDirectories.FirstOrDefault();
-            if (first != null) SwitchDirectory(first);
-        }
+            ShowWorkDirectories();
 
         RequestToast?.Invoke($"已移除「{dir.Name}」");
     }
@@ -431,16 +443,14 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
 
     private void OnActiveChanged()
     {
-        if (_activeDirectory == null) return;
-
         InvalidatePendingFilter();
         _directoryScanPending = false;
-        var id = _activeDirectory.Id;
+        var id = _activeDirectory?.Id;
         _dataService.CancelDirectoryScan();
         DirectoryLoadError = null;
         _searchTimer.Stop();
         SyncActiveFlags(id);
-        CurrentName = _activeDirectory.Name;
+        CurrentName = _activeDirectory?.Name ?? "工作目录";
         // 切换时直接清空搜索，避免按旧视图重建一次列表。
         SetField(ref _searchText, string.Empty, nameof(SearchText));
         CurrentEntries.Clear();
@@ -448,6 +458,16 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
         GroupedEntries.Clear();
         DirectoryLetters.Clear();
         DirectoryRows = Array.Empty<DirectoryEntryGroup>();
+
+        if (_activeDirectory is null)
+        {
+            CurrentView = ActiveViewType.Directory;
+            CurrentPath = string.Empty;
+            IsSearchVisible = false;
+            IsLoadingEntries = false;
+            EntriesEmpty = true;
+            return;
+        }
 
         switch (id)
         {
@@ -489,7 +509,7 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
                 SearchPlaceholder = "直接输入，搜索当前目录…";
                 IsLoadingEntries = true;
                 EntriesEmpty = false;
-                _ = _dataService.LoadEntriesForDirectoryAsync(id);
+                _ = _dataService.LoadEntriesForDirectoryAsync(_activeDirectory.Id);
                 break;
         }
 

@@ -34,8 +34,9 @@ internal static partial class Program
 
         var settings = Settings();
         using var hotKey = new HotKeyService();
+        using var mainPanelHotKey = new HotKeyService(firstHotKeyId: 3);
         var data = new PanelDataService(settings);
-        var viewModel = new SettingsViewModel(settings, data, hotKey, () => { }, _ => { });
+        var viewModel = new SettingsViewModel(settings, data, hotKey, mainPanelHotKey, () => { }, _ => { });
         var window = new SettingsWindow
         {
             DataContext = viewModel, Left = -20000, Top = -20000, ShowActivated = false, Topmost = false
@@ -53,7 +54,7 @@ internal static partial class Program
             var time = (TextBlock)page.FindName("AboutBuildTime");
             var notes = (ItemsControl)page.FindName("AboutReleaseNotes");
             var copy = (Button)page.FindName("CopyVersionInfoButton");
-            Check(navigation.Items.Count == 5 && ((ListBoxItem)navigation.Items[4]).Content.ToString() == "关于 / 版本",
+            Check(navigation.Items.Count == 5 && ((ListBoxItem)navigation.Items[4]).Content.ToString() == "关于与更新",
                 "Settings navigation exposes the About page as its fifth section");
             foreach (var light in new[] { false, true })
             {

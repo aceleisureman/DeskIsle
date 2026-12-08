@@ -7,6 +7,7 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        FontFamily="{DynamicResource UIFont}"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
@@ -30,17 +31,6 @@
                 <ContextMenu>
                     <MenuItem x:Name="ShowMenuItem" Header="显示面板" Click="OnShowMenuClick"/>
                     <MenuItem Header="设置" Click="OnSettingsClick"/>
-                    <Separator/>
-                    <MenuItem Header="重载图标（热注入）" Click="OnReloadIconClick"/>
-                    <MenuItem Header="图标样式">
-                        <MenuItem x:Name="StyleTilesItem" Header="圆角瓦片" IsCheckable="True"
-                                  Tag="Tiles" Click="OnIconStyleClick"/>
-                        <MenuItem x:Name="StyleStackItem" Header="抽屉层" IsCheckable="True"
-                                  Tag="Stack" Click="OnIconStyleClick"/>
-                        <MenuItem x:Name="StyleBrandItem" Header="品牌底盘" IsCheckable="True"
-                                  Tag="Brand" Click="OnIconStyleClick"/>
-                    </MenuItem>
-                    <MenuItem x:Name="EmbedMenuItem" Header="实验：嵌入任务栏" IsCheckable="True" Click="OnEmbedMenuClick"/>
                     <Separator/>
                     <MenuItem Header="退出" Click="OnExitMenuClick"/>
                 </ContextMenu>

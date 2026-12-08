@@ -10,11 +10,14 @@
         WindowStyle="None"
         ResizeMode="CanResize"
         Background="{DynamicResource BrushBg}"
-        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        FontFamily="{DynamicResource UIFont}"
         FontSize="13"
         local:SettingsMotion.Enabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Grayscale"
+        RenderOptions.BitmapScalingMode="HighQuality">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"
@@ -53,7 +56,6 @@
         <SolidColorBrush x:Key="BrushTextTertiary" Color="{StaticResource TextTertiary}"/>
         <SolidColorBrush x:Key="BrushDivider" Color="{StaticResource Divider}"/>
 
-        <FontFamily x:Key="UIFont">Microsoft YaHei UI, Segoe UI</FontFamily>
 
         <!-- ═══════ 样式 ═══════ -->
         <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -198,21 +200,7 @@
         </Style>
 
         <!-- Win11 风格输入框 -->
-        <Style x:Key="Win11TextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource BrushInput}"/>
-            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BrushDivider}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource BrushAccentBright}"/>
-            <Style.Triggers>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccentBright}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <Style x:Key="Win11TextBox" TargetType="TextBox" BasedOn="{StaticResource AppTextBox}"/>
 
         <!-- Win11 风格开关 -->
         <Style x:Key="Win11CheckBox" TargetType="CheckBox">
@@ -356,6 +344,7 @@
         </Style>
 
         <Style x:Key="TitleBarButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Width" Value="46"/>
             <Setter Property="Height" Value="46"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -367,16 +356,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource BrushCardHover}"/>
+                                <Setter Property="Background" Value="{DynamicResource BrushCardHover}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource BrushDivider}"/>
+                                <Setter Property="Background" Value="{DynamicResource BrushDivider}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

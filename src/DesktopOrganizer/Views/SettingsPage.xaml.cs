@@ -11,6 +11,16 @@ namespace DesktopOrganizer.Views;
 
 public partial class SettingsPage : System.Windows.Controls.UserControl
 {
+    public static readonly DependencyProperty IsDockHostedProperty = DependencyProperty.Register(
+        nameof(IsDockHosted), typeof(bool), typeof(SettingsPage), new PropertyMetadata(false));
+
+    /// <summary>仅在 Dock 中启用限高、底部对齐的紧凑布局。</summary>
+    public bool IsDockHosted
+    {
+        get => (bool)GetValue(IsDockHostedProperty);
+        set => SetValue(IsDockHostedProperty, value);
+    }
+
     private int _activeSection = -1;
     private PanelPalette? _palette;
 
@@ -41,9 +51,11 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         ThemeApplier.Apply(this, palette, backgroundOpacity);
         // 选区使用中性色，白色强调色在浅色模式下仍有清晰轮廓。
         SetBrush("SettingsSelectedFill", System.Windows.Media.Color.FromArgb(
-            palette.IsLight ? (byte)0x0D : (byte)0x14, palette.TextPrimary.R, palette.TextPrimary.G, palette.TextPrimary.B));
+            palette.IsLight ? (byte)0x0F : (byte)0x1C, palette.TextPrimary.R, palette.TextPrimary.G, palette.TextPrimary.B));
         SetBrush("SettingsSelectedStroke", System.Windows.Media.Color.FromArgb(
-            palette.IsLight ? (byte)0x42 : (byte)0x55, palette.TextPrimary.R, palette.TextPrimary.G, palette.TextPrimary.B));
+            palette.IsLight ? (byte)0x33 : (byte)0x3D, palette.TextPrimary.R, palette.TextPrimary.G, palette.TextPrimary.B));
+        SetBrush("SettingsCardStroke", palette.Divider, 0.65);
+        SetBrush("SettingsDivider", palette.Divider, 0.7);
         ApplyReadingSurface(backgroundOpacity);
     }
 
@@ -56,8 +68,10 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
     private void ApplyReadingSurface(double opacity)
     {
         if (_palette is not { } palette) return;
-        // 连续底板阻隔桌面杂色，仍随透明度变化；正文与图标始终保持不透明。
-        SetBrush("SettingsWorkspaceFill", palette.Surface, 0.55 + 0.45 * Math.Clamp(opacity, 0.3, 1.0));
+        // 设置页承载密集文字，低透明度下也保留阅读底色；只调整底板，不降低文字清晰度。
+        var amount = Math.Clamp(opacity, 0.3, 1.0);
+        SetBrush("SettingsWorkspaceFill", palette.Surface, 0.92 + 0.08 * amount);
+        SetBrush("SettingsSidebarFill", palette.Rail, 0.45 + 0.55 * amount);
     }
 
     private void SetBrush(string key, System.Windows.Media.Color color, double opacity = 1.0)
@@ -85,11 +99,11 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         if (index < 0 || index >= sections.Length || index == _activeSection) return;
         var headings = new[]
         {
-            ("常规", "安排启动行为，快速调整常用偏好。"),
-            ("快捷键", "无需离开当前工作，一键打开快捷启动。"),
-            ("面板内容", "管理应用与目录，调整你习惯的顺序。"),
-            ("外观", "选择明暗、配色与恰到好处的通透感。"),
-            ("关于 / 版本", "版本信息与更新记录，一处查看。"),
+            ("常规", "管理启动方式与日常使用偏好"),
+            ("快捷键", "分别设置快捷启动与主界面的全局按键。"),
+            ("面板内容", "管理快捷启动项与工作目录。"),
+            ("外观", "调整明暗、配色与透明度，即时应用。"),
+            ("关于与更新", "查看当前版本、检查更新与安装进度。"),
         };
         PageTitle.Text = headings[index].Item1;
         PageDescription.Text = headings[index].Item2;
@@ -121,7 +135,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
 
         if (DataContext is SettingsViewModel vm)
         {
-            vm.HotKeyText = text;
+            if (ReferenceEquals(sender, MainPanelHotKeyBox)) vm.MainPanelHotKeyText = text;
+            else vm.HotKeyText = text;
         }
     }
 
@@ -134,7 +149,8 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) mods.Add("Shift");
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Windows)) mods.Add("Win");
 
-        var key = MapKey(e.Key);
+        var pressedKey = e.Key == Key.System ? e.SystemKey : e.Key;
+        var key = MapKey(pressedKey);
         if (key is null || mods.Count == 0) return null;
 
         return string.Join("+", mods) + "+" + key;

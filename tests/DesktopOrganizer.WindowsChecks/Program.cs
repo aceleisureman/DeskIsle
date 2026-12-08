@@ -33,15 +33,20 @@ internal static partial class Program
             ?? "artifacts/frequent-taskbar-20261207/verification");
         Directory.CreateDirectory(output);
         var app = new CheckApplication { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        // 界面检查与正式入口共用字体、输入框和浮层资源。
+        app.Resources = new ResourceDictionary
         {
-            Source = new Uri("/DesktopOrganizer;component/Views/GlassMenus.xaml", UriKind.Relative)
-        });
+            Source = new Uri("pack://application:,,,/DesktopOrganizer;component/Views/AppStyles.xaml"),
+        };
         app.Dispatcher.InvokeAsync(async () =>
         {
             try
             {
-                if (args.Contains("--about-only"))
+                if (args.Contains("--settings-only"))
+                {
+                    await VerifySettingsPersistence(output);
+                }
+                else if (args.Contains("--about-only"))
                 {
                     await VerifyAboutUI(output);
                 }
