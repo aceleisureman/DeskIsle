@@ -10,6 +10,8 @@ namespace DesktopOrganizer.ViewModels;
 internal sealed partial class ShellPanelViewModel
 {
     private readonly SemaphoreSlim _pageWorkGate = new(1, 1);
+    // 三种应用列表共用名称缓存，只在 _pageWorkGate 保护的后台过滤中访问。
+    private readonly Dictionary<string, string> _pinyinTermsCache = new(StringComparer.Ordinal);
     private int _pageWorkVersion;
     private int _publishedRecentColumns;
     private bool _directoryScanPending;
@@ -63,8 +65,7 @@ internal sealed partial class ShellPanelViewModel
                 var limit = isSearching ? int.MaxValue : _recentAppsVisibleLimit;
                 var result = await RunPageWorkAsync(version, () =>
                 {
-                    var matches = source.Where(app => !isSearching
-                        || app.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                    var matches = FilterAppNames(source, query, app => app.Name);
                     var visible = matches.Take(limit).ToArray();
                     return new RecentPage(visible, matches.Length,
                         visible.Chunk(columns).Select(items => new RecentAppRow(items, columns)).ToArray());
@@ -88,7 +89,7 @@ internal sealed partial class ShellPanelViewModel
             {
                 var source = QuickLaunchItems.ToArray();
                 var result = await RunPageWorkAsync(version, () => new ObservableCollection<ShortcutItem>(
-                    source.Where(item => !isSearching || item.Name.Contains(query, StringComparison.OrdinalIgnoreCase))));
+                    FilterAppNames(source, query, item => item.Name)));
                 if (result is null || version != _pageWorkVersion) return;
                 if (!FilteredQuickLaunchItems.SequenceEqual(result))
                 {
@@ -132,10 +133,21 @@ internal sealed partial class ShellPanelViewModel
         ObservableCollection<DirectoryEntryGroup> Groups, ObservableCollection<string> Letters,
         IReadOnlyList<DirectoryEntryGroup> Rows);
 
-    private static AppPage PrepareApps(InstalledApp[] source, string query, int columns)
+    private T[] FilterAppNames<T>(T[] source, string query, Func<T, string> getName)
     {
-        var apps = new ObservableCollection<InstalledApp>(source.Where(app => string.IsNullOrWhiteSpace(query)
-            || app.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return source;
+        using var pinyin = new PinyinSearchTerms(_pinyinTermsCache);
+        return source.Where(item =>
+        {
+            var terms = pinyin.GetTerms(getName(item));
+            return words.All(word => terms.Contains(word, StringComparison.OrdinalIgnoreCase));
+        }).ToArray();
+    }
+
+    private AppPage PrepareApps(InstalledApp[] source, string query, int columns)
+    {
+        var apps = new ObservableCollection<InstalledApp>(FilterAppNames(source, query, app => app.Name));
         var groups = new ObservableCollection<AppGroup>();
         var rows = new List<AppGroup>();
         foreach (var grouping in apps.GroupBy(app => PanelDataService.GetGroupKey(app.Name))

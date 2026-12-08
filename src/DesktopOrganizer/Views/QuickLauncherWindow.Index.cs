@@ -11,6 +11,7 @@ public partial class QuickLauncherWindow
     private sealed record PreparedIndexEntry(string Name, string Path, ImageSource? Icon, int Priority, string Terms);
     private Task<bool>? _indexBuildTask;
     private int _catalogVersion;
+    private readonly Dictionary<string, string> _pinyinTermsCache = new(StringComparer.Ordinal);
 
     private async Task<bool> EnsureSearchIndexAsync()
     {
@@ -47,21 +48,28 @@ public partial class QuickLauncherWindow
 
                 var prepared = await Task.Run(() =>
                 {
+                    // 名称改变时才生成新搜索词，逐键搜索直接使用现有索引。
+                    using var pinyin = new PinyinSearchTerms(_pinyinTermsCache);
                     var entries = new Dictionary<string, PreparedIndexEntry>(StringComparer.OrdinalIgnoreCase);
                     foreach (var source in sources)
                     {
                         if (version != Volatile.Read(ref _catalogVersion)) break;
                         if (!PanelDataService.IsApplicationEntry(source.Path)) continue;
+                        var terms = string.Join(" ", new[]
+                        {
+                            source.Name, source.DisplayName, FileName(source.Path), FileName(source.Alias),
+                        }.Where(name => !string.IsNullOrWhiteSpace(name))
+                            .Distinct(StringComparer.OrdinalIgnoreCase).Select(pinyin.GetTerms));
                         if (entries.TryGetValue(source.Path!, out var existing))
                         {
                             entries[source.Path!] = existing with
                             {
                                 Icon = existing.Icon ?? source.Icon,
-                                Terms = existing.Terms + " " + source.Name + " " + FileName(source.Alias),
+                                Terms = existing.Terms + " " + terms,
                             };
                         }
                         else entries[source.Path!] = new PreparedIndexEntry(source.Name, source.Path!, source.Icon, source.Priority,
-                            $"{source.Name} {source.DisplayName} {FileName(source.Path)} {FileName(source.Alias)}");
+                            terms);
                     }
                     return entries.Values.ToArray();
                 });

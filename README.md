@@ -2,12 +2,13 @@
 
 轻量级 Windows 桌面快捷面板，集中访问应用、目录、下载与浏览器书签。
 
-基于 **.NET 8 / WPF** 构建，当前版本为 **1.3.0**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
+基于 **.NET 8 / WPF** 构建，当前版本为 **1.4.0**。工程与程序集暂沿用 `DesktopOrganizer` 名称。
 
 ## 功能
 
 - 任务栏入口与独立的主面板、快捷启动全局快捷键。
 - 应用程序、常用程序、快捷启动及目录分组。
+- 主程序应用列表与快捷窗口支持中文、全拼和首字母搜索，例如 `taobao` / `tb`。
 - 下载目录入口与 Chrome 书签浏览、搜索、多配置切换。
 - 深浅色主题、配色与面板透明度设置。
 - 内置 Noto Sans SC 字体，统一控件样式与文字显示。
@@ -43,9 +44,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./开发启动.ps1
 dotnet test tests/DesktopOrganizer.Tests/DesktopOrganizer.Tests.csproj -c Release
 dotnet run --project tests/DesktopOrganizer.WindowsChecks -c Release -- --settings-only artifacts/settings-checks
 dotnet run --project tests/DesktopOrganizer.WindowsChecks -c Release -- --about-only artifacts/version-checks
+
+dotnet run --project tests/DesktopOrganizer.WindowsChecks -c Release -- --search-only artifacts/search-checks
 ```
 
 第二条命令隔离检查用户配置目录的首次保存、旧配置迁移和备份恢复，不触碰真实用户配置。第三条命令在 Windows 上检查实际版本页，覆盖独立设置窗口、Dock 内嵌设置、主题切换及窗口布局，并在 `artifacts/version-checks` 输出结果与截图。
+第四条命令检查主程序与快捷窗口的拼音搜索、首字母、混合名称、分组与常用程序分页。
 
 ## 发布
 

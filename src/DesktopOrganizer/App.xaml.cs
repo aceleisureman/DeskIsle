@@ -50,6 +50,7 @@ public partial class App : System.Windows.Application
     private static readonly string LogPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
         "桌面整理工具-log.txt");
+    private static readonly object LogLock = new();
 
     /// <summary>appsettings.json → PerfLog，开启后记录关键路径耗时。</summary>
     internal static bool PerfLogEnabled { get; set; }
@@ -87,6 +88,13 @@ public partial class App : System.Windows.Application
         try
         {
             Log("OnStartup begin pid=" + Environment.ProcessId);
+            // VS Code 调试器可能把此变量传给 WPF 宿主，随后经 Shell 启动的
+            // Electron 应用会继承它并进入 Node 模式。只清理本进程的环境。
+            if (Environment.GetEnvironmentVariable("ELECTRON_RUN_AS_NODE") is not null)
+            {
+                Environment.SetEnvironmentVariable("ELECTRON_RUN_AS_NODE", null, EnvironmentVariableTarget.Process);
+                Log("startup: cleared inherited ELECTRON_RUN_AS_NODE for child applications");
+            }
             AppSettings.PersistenceFailed += ReportSettingsError;
             _settings = AppSettings.Load();
             _updates = new AppUpdateViewModel(_settings, ShutdownApp);
@@ -671,11 +679,12 @@ public partial class App : System.Windows.Application
         }));
     }
 
-    private static void Log(string message)
+    internal static void Log(string message)
     {
         try
         {
-            File.AppendAllText(LogPath, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+            lock (LogLock)
+                File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}{Environment.NewLine}");
         }
         catch
         {

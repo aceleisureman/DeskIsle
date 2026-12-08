@@ -50,6 +50,8 @@ jobs:
         run: dotnet run --project tests/DesktopOrganizer.WindowsChecks --configuration Release --no-build --no-restore -- --settings-only artifacts/windows-checks/settings
       - name: Verify version page
         run: dotnet run --project tests/DesktopOrganizer.WindowsChecks --configuration Release --no-build --no-restore -- --about-only artifacts/windows-checks/about
+      - name: Verify pinyin search
+        run: dotnet run --project tests/DesktopOrganizer.WindowsChecks --configuration Release --no-build --no-restore -- --search-only artifacts/windows-checks/search
       - name: Package Windows x64 release
         run: ./installer/Build-Release.ps1 -OutputDirectory artifacts/release -Repository $env:GITHUB_REPOSITORY
       - name: Upload packages
@@ -80,6 +82,7 @@ jobs:
             artifacts/windows-checks/settings/checks.json
             artifacts/windows-checks/about/*.json
             artifacts/windows-checks/about/*.png
+            artifacts/windows-checks/search/checks.json
           if-no-files-found: ignore
           retention-days: 7
 

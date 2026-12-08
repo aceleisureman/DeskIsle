@@ -168,6 +168,7 @@ public partial class QuickLauncherWindow
 
     private void ScheduleSearch()
     {
+        if (_launchInProgress) return;
         CancelSearch();
         _launchPendingQuery = null;
         var query = SearchBox.Text.Trim();
@@ -193,12 +194,12 @@ public partial class QuickLauncherWindow
     private async void StartSearch()
     {
         _searchTimer.Stop();
-        if (_closed || !IsVisible || _imeComposing || _menuOpen) return;
+        if (_closed || !IsVisible || _imeComposing || _menuOpen || _launchInProgress) return;
         var query = SearchBox.Text.Trim();
         if (query.Length == 0) { ShowHomeItems(); return; }
         var requestedVersion = _searchVersion;
         if (!await EnsureSearchIndexAsync()) return;
-        if (_closed || !IsVisible || _imeComposing || _menuOpen || _catalogDirty || requestedVersion != _searchVersion
+        if (_closed || !IsVisible || _imeComposing || _menuOpen || _launchInProgress || _catalogDirty || requestedVersion != _searchVersion
             || query != SearchBox.Text.Trim()) return;
         if (_queryCache.TryGetValue(query, out var cached)) { ApplySearchResults(query, cached); return; }
         _searchCancellation?.Cancel();
@@ -282,7 +283,7 @@ public partial class QuickLauncherWindow
         if (_launchPendingQuery == query && !_menuOpen && !_imeComposing)
         {
             _launchPendingQuery = null;
-            if (SearchResults.SelectedItem is LauncherItem item) Launch(item);
+            if (SearchResults.SelectedItem is LauncherItem item) _ = LaunchAsync(item);
         }
     }
 

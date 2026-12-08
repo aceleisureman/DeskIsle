@@ -50,6 +50,10 @@ internal static partial class Program
                 {
                     await VerifyAboutUI(output);
                 }
+                else if (args.Contains("--search-only"))
+                {
+                    await VerifyPinyinSearch();
+                }
                 else if (args.Contains("--bookmarks-only"))
                 {
                     await VerifyChromeBookmarks(output);
@@ -68,6 +72,7 @@ internal static partial class Program
                         await VerifyChromeBookmarks(output);
                         await VerifyChromeBookmarksUI(output);
                         await VerifyAboutUI(output);
+                        await VerifyPinyinSearch();
                     }
                 }
                 WriteJson(Path.Combine(output, "checks.json"), new { Checks = _checks, Passed });

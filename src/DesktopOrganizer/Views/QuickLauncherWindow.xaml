@@ -391,7 +391,7 @@
                 </StackPanel>
             </Grid>
             <Border Grid.Row="1" Margin="22,0" Background="{DynamicResource BrushDivider}"/>
-            <Border Grid.Row="2" Padding="14,10,14,10">
+            <Border x:Name="LauncherResults" Grid.Row="2" Padding="14,10,14,10">
                 <Grid>
                 <Grid x:Name="HomeSection">
                     <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>

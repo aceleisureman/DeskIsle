@@ -40,6 +40,7 @@ public partial class QuickLauncherWindow : Window
     private double _backgroundOpacity = 1.0;
     private PanelPalette? _palette;
     private int _showVersion;
+    private bool _launchInProgress;
 
     public static readonly DependencyProperty TileColumnsProperty = DependencyProperty.Register(
         nameof(TileColumns), typeof(int), typeof(QuickLauncherWindow), new PropertyMetadata(8));
@@ -62,10 +63,7 @@ public partial class QuickLauncherWindow : Window
         _data.OnInstalledAppsLoaded += QueueRefresh;
         _data.PinnedApps.CollectionChanged += OnCollectionChanged;
         _data.QuickLaunchItems.CollectionChanged += OnCollectionChanged;
-        Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            if (IsVisible && !IsActive && !_menuOpen) Dismiss();
-        }));
+        Deactivated += (_, _) => DismissWhenInactive();
         SizeChanged += (_, _) =>
         {
             var columns = GetTileColumns(ActualWidth);
@@ -73,8 +71,9 @@ public partial class QuickLauncherWindow : Window
             TileColumns = columns;
             if (SearchBox.Text.Trim().Length == 0) ShowHomeItems();
         };
-        TextCompositionManager.AddPreviewTextInputStartHandler(this, (_, _) =>
+        TextCompositionManager.AddPreviewTextInputStartHandler(this, (_, e) =>
         {
+            if (_launchInProgress) { e.Handled = true; return; }
             _imeComposing = true;
             _launchPendingQuery = null;
             CancelSearch();
@@ -183,6 +182,18 @@ public partial class QuickLauncherWindow : Window
         Hide();
     }
 
+    private void DismissWhenInactive()
+    {
+        // UAC 或目标应用抢走焦点时仍在等待启动结果，避免失焦回调与启动完成处理竞争。
+        if (_closed || _launchInProgress || _menuOpen) return;
+        var version = _showVersion;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!_closed && version == _showVersion && IsVisible && !IsActive && !_menuOpen && !_launchInProgress)
+                Dismiss();
+        }));
+    }
+
     private double GetLauncherHeight(double width, double availableHeight)
     {
         var maximum = Math.Min(LauncherMaxHeight, availableHeight);
@@ -258,14 +269,14 @@ public partial class QuickLauncherWindow : Window
         }
         _catalogDirty = true;
         ++_catalogVersion;
-        if (!_ready || _closed || _menuOpen) return;
+        if (!_ready || _closed || _menuOpen || _launchInProgress) return;
         _refreshTimer.Stop();
         _refreshTimer.Start();
     }
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => QueueRefresh();
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (!_ready) return;
+        if (!_ready || _launchInProgress) return;
         ScheduleSearch();
     }
 
@@ -278,7 +289,7 @@ public partial class QuickLauncherWindow : Window
     {
         _refreshTimer.Stop();
         var pendingLaunch = _launchPendingQuery;
-        if (_closed) return;
+        if (_closed || _launchInProgress) return;
         _ = EnsureSearchIndexAsync();
         if (!IsVisible) return;
         if (SearchBox.Text.Trim().Length == 0) ShowHomeItems();
@@ -368,7 +379,47 @@ public partial class QuickLauncherWindow : Window
         Dismiss();
         MainPanelRequested?.Invoke();
     }
-    private void Launch(LauncherItem item) { Dismiss(); _data.Launch(item.Path, item.OriginalName ?? item.Name); }
+    private async Task LaunchAsync(LauncherItem item)
+    {
+        if (_closed || !IsVisible || _launchInProgress) return;
+        // 同时作废启动前排队的失焦回调，由这次启动结果决定是否收起窗口。
+        var version = ++_showVersion;
+        _launchInProgress = true;
+        try
+        {
+            _launchPendingQuery = null;
+            _imeComposing = false;
+            _refreshTimer.Stop();
+            CancelSearch();
+            SearchBox.IsReadOnly = true;
+            // IsEnabled 会触发系统 ListBox 模板的白色禁用背景。鼠标在这里拦截，
+            // 键盘、菜单和重复启动继续由 _launchInProgress 统一拦截。
+            LauncherResults.IsHitTestVisible = false;
+            PinnedSection.IsHitTestVisible = false;
+            var result = await _data.LaunchAsync(item.Path, item.OriginalName ?? item.Name);
+            if (_closed) return;
+            if (result.Accepted)
+            {
+                // 只收起发起请求的这一轮窗口，旧请求不能关闭用户重新呼出的窗口。
+                if (IsVisible && version == _showVersion) Dismiss();
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"launcher: launch failed error={ex}");
+        }
+        finally
+        {
+            _launchInProgress = false;
+            if (!_closed)
+            {
+                SearchBox.IsReadOnly = false;
+                LauncherResults.IsHitTestVisible = true;
+                PinnedSection.IsHitTestVisible = true;
+                if (IsVisible && !_menuOpen) _refreshTimer.Start();
+            }
+        }
+    }
     private void OnTileClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox list && e.OriginalSource is DependencyObject source
@@ -377,7 +428,7 @@ public partial class QuickLauncherWindow : Window
             e.Handled = true;
             if (ReferenceEquals(list, SearchResults)
                 && (!SearchResults.IsEnabled || _catalogDirty || _displayedQuery != SearchBox.Text.Trim())) return;
-            Launch(item);
+            _ = LaunchAsync(item);
         }
     }
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -410,6 +461,13 @@ public partial class QuickLauncherWindow : Window
     }
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_launchInProgress)
+        {
+            if (e.Key == Key.Escape) Dismiss();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Enter && e.IsRepeat) { e.Handled = true; return; }
         if (_imeComposing)
         {
             if (e.Key == Key.Escape)
@@ -436,7 +494,7 @@ public partial class QuickLauncherWindow : Window
         {
             if (e.Key == Key.Enter)
             {
-                if (PinnedList.SelectedItem is LauncherItem pinned) Launch(pinned);
+                if (PinnedList.SelectedItem is LauncherItem pinned) _ = LaunchAsync(pinned);
                 e.Handled = true;
                 return;
             }
@@ -473,7 +531,7 @@ public partial class QuickLauncherWindow : Window
                     _launchPendingQuery = query;
                     StartSearch();
                 }
-                else if ((SearchResults.SelectedItem as LauncherItem ?? SearchResults.Items.Cast<LauncherItem>().FirstOrDefault()) is { } result) Launch(result);
+                else if ((SearchResults.SelectedItem as LauncherItem ?? SearchResults.Items.Cast<LauncherItem>().FirstOrDefault()) is { } result) _ = LaunchAsync(result);
                 e.Handled = true;
             }
             else if (e.Key is Key.Down or Key.Up)
@@ -499,7 +557,7 @@ public partial class QuickLauncherWindow : Window
         if (e.Key == Key.Enter)
         {
             if (_refreshTimer.IsEnabled) RefreshItems();
-            if (SelectedItem is { } item) Launch(item);
+            if (SelectedItem is { } item) _ = LaunchAsync(item);
             e.Handled = true;
             return;
         }
@@ -529,6 +587,7 @@ public partial class QuickLauncherWindow : Window
     }
     private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
+        if (_launchInProgress) { e.Handled = true; return; }
         if (_imeComposing)
         {
             _imeComposing = false;
@@ -545,6 +604,7 @@ public partial class QuickLauncherWindow : Window
     }
     private void OnTileContextOpening(object sender, ContextMenuEventArgs e)
     {
+        if (_launchInProgress) { e.Handled = true; return; }
         if (sender is not ListBoxItem { DataContext: LauncherItem item, ContextMenu: { } menu }
             || menu.Items.Count < 2 || menu.Items[0] is not MenuItem launch || menu.Items[1] is not MenuItem pin) return;
 
@@ -569,10 +629,10 @@ public partial class QuickLauncherWindow : Window
     {
         _menuOpen = false; _openMenu = null;
         QueueRefresh();
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (IsVisible && !IsActive) Dismiss(); }));
+        DismissWhenInactive();
     }
     private void OnMenuLaunch(object sender, RoutedEventArgs e)
-    { if (sender is MenuItem { DataContext: LauncherItem item }) Launch(item); }
+    { if (sender is MenuItem { DataContext: LauncherItem item }) _ = LaunchAsync(item); }
     private void OnMenuPin(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { DataContext: LauncherItem item }) return;

@@ -305,36 +305,72 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
 
     /// <summary>启动快捷项或打开目录/文件。</summary>
     public void Launch(string path, string? recentName = null)
+        => _ = LaunchAsync(path, recentName);
+
+    // Accepted 仅表示系统接受了请求；已有实例被激活时不一定返回新进程。
+    internal sealed record LaunchResult(bool Accepted, string Path, string? ErrorMessage = null);
+
+    public async Task<LaunchResult> LaunchAsync(string path, string? recentName = null)
     {
-        if (string.IsNullOrWhiteSpace(path)) return;
-        _ = Task.Run(() =>
+        var requestId = Guid.NewGuid().ToString("N")[..8];
+        var clock = Stopwatch.StartNew();
+        var result = await Task.Run(() =>
+        {
+            var launchPath = path;
+            try
+            {
+                App.Log($"launch[{requestId}]: requested name={System.Text.Json.JsonSerializer.Serialize(recentName)} path={System.Text.Json.JsonSerializer.Serialize(path)}");
+                if (string.IsNullOrWhiteSpace(path))
+                    throw new ArgumentException("没有可用的程序启动路径。");
+
+                launchPath = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+                var isShellApp = SystemStartAppCatalog.IsShellAppPath(launchPath);
+                if (!isShellApp && !Directory.Exists(launchPath) && !File.Exists(launchPath))
+                    throw new FileNotFoundException("程序或快捷方式已不存在，请检查安装位置。", launchPath);
+
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = isShellApp ? "explorer.exe" : launchPath,
+                    UseShellExecute = true,
+                    Verb = "open"
+                };
+                if (isShellApp) startInfo.ArgumentList.Add(launchPath);
+                else if (Path.GetExtension(launchPath).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                    || Path.GetExtension(launchPath).Equals(".com", StringComparison.OrdinalIgnoreCase))
+                    startInfo.WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(launchPath))!;
+                // .lnk 仍交给 Shell，保留快捷方式里的参数、工作目录及窗口状态。
+                using var process = Process.Start(startInfo);
+                App.Log($"launch[{requestId}]: request accepted elapsedMs={clock.ElapsedMilliseconds} pid={process?.Id.ToString() ?? "none"} path={System.Text.Json.JsonSerializer.Serialize(launchPath)}");
+                return new LaunchResult(true, launchPath);
+            }
+            catch (Exception ex)
+            {
+                App.Log($"launch[{requestId}]: failed elapsedMs={clock.ElapsedMilliseconds} path={System.Text.Json.JsonSerializer.Serialize(launchPath)} error={ex}");
+                var message = ex switch
+                {
+                    System.ComponentModel.Win32Exception { NativeErrorCode: 1223 } => "已取消启动。",
+                    System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 } => "程序或快捷方式的目标已不存在，请检查安装位置。",
+                    System.ComponentModel.Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException => "没有权限启动此程序，请检查访问权限。",
+                    _ => ex.Message,
+                };
+                return new LaunchResult(false, launchPath, message);
+            }
+        });
+
+        if (result.Accepted && !string.IsNullOrWhiteSpace(recentName)
+            && System.Windows.Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher)
         {
             try
             {
-                var isShellApp = SystemStartAppCatalog.IsShellAppPath(path);
-                if (isShellApp || Directory.Exists(path) || File.Exists(path))
-                {
-                    var startInfo = new ProcessStartInfo
-                    {
-                        FileName = isShellApp ? "explorer.exe" : path,
-                        UseShellExecute = true,
-                        Verb = "open"
-                    };
-                    if (isShellApp) startInfo.ArgumentList.Add(path);
-                    using var process = Process.Start(startInfo);
-                    if (!string.IsNullOrWhiteSpace(recentName))
-                    {
-                        // Shell 接受启动后才计数，失败请求不计入使用频率。
-                        System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
-                            RecordRecentApp(recentName, path));
-                    }
-                }
+                await dispatcher.InvokeAsync(() => RecordRecentApp(recentName, result.Path));
             }
-            catch
+            catch (Exception ex)
             {
-                // ignore
+                // 历史记录失败不应把已提交的启动请求变成失败，更不能自动重复启动。
+                App.Log($"launch[{requestId}]: history update failed error={ex}");
             }
-        });
+        }
+        return result;
     }
 
     /// <summary>在资源管理器中打开并选中。</summary>
