@@ -18,6 +18,7 @@ public partial class ShellPanelWindow
 
     internal async void ShowSettingsPage(SettingsViewModel viewModel)
     {
+        CloseWeatherPage();
         CloseBrowserBookmarksFlyout();
         var version = ++_settingsPageVersion;
         IsSettingsPageOpen = true;
@@ -65,6 +66,6 @@ public partial class ShellPanelWindow
         IsSettingsPageOpen = false;
         SettingsPageHost.Visibility = Visibility.Collapsed;
         if (_dockSettingsPage is not null) SettingsMotion.Stop(_dockSettingsPage);
-        if (!IsBookmarksPageOpen) MainPageContent.Visibility = Visibility.Visible;
+        if (!IsBookmarksPageOpen && !IsWeatherPageOpen) MainPageContent.Visibility = Visibility.Visible;
     }
 }

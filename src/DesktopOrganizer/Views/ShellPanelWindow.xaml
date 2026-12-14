@@ -378,7 +378,14 @@
         <Style x:Key="DockButton" TargetType="Button">
             <Setter Property="local:SettingsMotion.Enabled" Value="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Width" Value="80"/>
+            <Setter Property="Width">
+                <Setter.Value>
+                    <MultiBinding Converter="{x:Static local:DockWidthConverter.Instance}">
+                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                        <Binding Path="DataContext.BuiltinDirectories.Count" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Height" Value="62"/>
             <Setter Property="Margin" Value="2,0"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -406,6 +413,7 @@
                                         </Canvas>
                                     </Viewbox>
                                     <TextBlock Text="{TemplateBinding Content}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0"
+                                               TextAlignment="Center" TextTrimming="CharacterEllipsis"
                                                TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
                                                Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"/>
                                 </StackPanel>
@@ -714,9 +722,12 @@
                             <ContentPresenter Margin="{TemplateBinding Padding}"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                            <TextBlock x:Name="LaunchHint" Text="↗" FontSize="13" Opacity="0"
-                                       Margin="0,0,10,7" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                       Foreground="{DynamicResource BrushAccentBright}" IsHitTestVisible="False"/>
+                            <Path x:Name="LaunchHint" Data="{x:Static local:IconLibrary.ArrowUpRight}"
+                                  Width="11" Height="11" Stretch="Uniform" Opacity="0"
+                                  Margin="0,0,10,8" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                  Stroke="{DynamicResource BrushAccentBright}" StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  IsHitTestVisible="False"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -976,9 +987,10 @@
                                     BorderBrush="{DynamicResource BrushOverlayStroke}" BorderThickness="1">
                                 <TextBlock Text="Ctrl F" FontSize="10" Foreground="{DynamicResource BrushTextTertiary}"/>
                             </Border>
-                            <Button Content="×" Width="26" Height="26" FontSize="18" Focusable="False"
+                            <Button Width="26" Height="26" Focusable="False"
                                     Click="OnClearSearchClick" ToolTip="清空搜索（Esc）"
                                     AutomationProperties.Name="清空搜索">
+                                <Path Data="{x:Static local:IconLibrary.Close}" Width="10" Height="10" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Cursor" Value="Hand"/>
@@ -1602,6 +1614,9 @@
                                                 <DataTrigger Binding="{Binding IsSettingsPageOpen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                     <Setter Property="Selector.IsSelected" Value="False"/>
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsWeatherPageOpen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <Setter Property="Selector.IsSelected" Value="False"/>
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
@@ -1625,6 +1640,9 @@
                                     <DataTrigger Binding="{Binding IsSettingsPageOpen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                         <Setter Property="Selector.IsSelected" Value="False"/>
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsWeatherPageOpen, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                        <Setter Property="Selector.IsSelected" Value="False"/>
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
@@ -1643,12 +1661,19 @@
                             </Style>
                         </Button.Style>
                     </Button>
+                    <Button x:Name="WeatherDockButton" Style="{StaticResource DockButton}" Content="天气"
+                            Selector.IsSelected="{Binding IsWeatherPageOpen, Mode=OneWay, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Tag="{x:Static local:DockIcons.Weather}" ToolTip="查看当地七日天气"
+                            AutomationProperties.Name="查看当地七日天气" Click="OnWeatherDockClick"/>
                     <Button x:Name="SettingsDockButton" Style="{StaticResource DockButton}" Content="设置"
                             Selector.IsSelected="{Binding IsSettingsPageOpen, RelativeSource={RelativeSource AncestorType=Window}}"
                             Tag="{x:Static local:DockIcons.Settings}" ToolTip="打开设置页面" Click="OnSettingsClick"/>
                 </StackPanel>
             </Border>
 
+            <ContentControl x:Name="WeatherPageHost" Grid.Row="0" Margin="26,20,26,8" Visibility="Collapsed"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            KeyboardNavigation.TabNavigation="Continue"/>
             <ContentControl x:Name="SettingsPageHost" Grid.Row="0" Margin="16,12,16,10" Visibility="Collapsed"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                             KeyboardNavigation.TabNavigation="Continue"/>

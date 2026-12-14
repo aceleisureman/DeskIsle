@@ -191,8 +191,6 @@
             <Setter Property="Width" Value="32"/>
             <Setter Property="MinWidth" Value="32"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
-            <Setter Property="FontSize" Value="13"/>
         </Style>
 
         <Style x:Key="DangerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -544,9 +542,15 @@
                     <TextBlock Text="  /  设置" Foreground="{DynamicResource BrushTextTertiary}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button Content="&#xE921;" Style="{StaticResource TitleBarButton}" ToolTip="最小化" Click="OnMinimizeClick"/>
-                    <Button Content="&#xE922;" Style="{StaticResource TitleBarButton}" ToolTip="最大化" Click="OnMaximizeClick"/>
-                    <Button Content="&#xE8BB;" Style="{StaticResource CloseTitleBarButton}" ToolTip="关闭" Click="OnCloseClick"/>
+                    <Button Style="{StaticResource TitleBarButton}" ToolTip="最小化" Click="OnMinimizeClick">
+                        <Path Data="{x:Static local:IconLibrary.Minimize}" Width="11" Height="11" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
+                    <Button Style="{StaticResource TitleBarButton}" ToolTip="最大化" Click="OnMaximizeClick">
+                        <Path Data="{x:Static local:IconLibrary.Maximize}" Width="10" Height="10" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                    </Button>
+                    <Button Style="{StaticResource CloseTitleBarButton}" ToolTip="关闭" Click="OnCloseClick">
+                        <Path Data="{x:Static local:IconLibrary.Close}" Width="10" Height="10" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

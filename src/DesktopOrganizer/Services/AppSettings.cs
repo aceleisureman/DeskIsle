@@ -13,6 +13,9 @@ internal sealed class AppSettings
     /// </summary>
     public bool ExperimentalTaskbarEmbed { get; set; } = true;
 
+    /// <summary>在屏幕底部显示独立的运行应用 Dock。</summary>
+    public bool RunningDockEnabled { get; set; } = true;
+
     /// <summary>开机自启开关（注册表 Run 项）。</summary>
     public bool AutoStart { get; set; }
 
@@ -28,6 +31,12 @@ internal sealed class AppSettings
     /// <summary>主界面热键，与快捷启动热键独立配置。</summary>
     public string MainPanelHotKeyCombo { get; set; } = "Ctrl+Alt+D";
 
+    /// <summary>打开剪贴板历史的全局热键是否启用。</summary>
+    public bool ClipboardHotKeyEnabled { get; set; } = true;
+
+    /// <summary>剪贴板历史热键，默认 Ctrl+Alt+V。</summary>
+    public string ClipboardHotKeyCombo { get; set; } = "Ctrl+Alt+V";
+
     /// <summary>主题色（强调色），预设色板 hex；UseSystemAccent 为 true 时忽略。</summary>
     public string ThemeColor { get; set; } = "#FFFFFF";
 
@@ -37,7 +46,7 @@ internal sealed class AppSettings
     /// <summary>面板主题模式：System（跟随系统）/ Light / Dark。</summary>
     public string ThemeMode { get; set; } = "System";
 
-    /// <summary>配色风格：WhiteGlass 冷白玻璃 / Adaptive 雾蓝 / Monochrome 石墨与珍珠白。明暗由 ThemeMode 独立控制。</summary>
+    /// <summary>全局配色风格：WhiteGlass 冷白玻璃 / Adaptive 柔和雾蓝 / Monochrome 石墨与珍珠白 / WarmSand 暖砂琥珀。明暗由 ThemeMode 独立控制。</summary>
     public string PanelAppearance { get; set; } = "WhiteGlass";
 
     /// <summary>强调色是否跟随系统（设置里手动选色后自动置 false）。</summary>
@@ -59,6 +68,16 @@ internal sealed class AppSettings
 
     /// <summary>面板显示时透明度（0.3~1.0）。</summary>
     public double PanelOpacity { get; set; } = 1.0;
+
+    /// <summary>Dock 栏是否固定（置顶锁定），右键菜单里切换。</summary>
+    public bool DockPinned { get; set; } = true;
+
+    // 自动模式只记住用户的选择；设备坐标下次由 Windows 重新提供。
+    public bool WeatherUseDeviceLocation { get; set; }
+    public WeatherPlace? WeatherManualPlace { get; set; }
+
+    /// <summary>上次成功展示的地点；仅在自动定位链全部失败时兜底，用户改选地点会被覆盖。</summary>
+    public WeatherPlace? WeatherLastPlace { get; set; }
 
     /// <summary>快捷启动图标列表（.lnk / .exe / 文件夹 / 文件路径）。</summary>
     public List<ShortcutItem> Shortcuts { get; set; } = new();
@@ -215,11 +234,14 @@ internal sealed class AppSettings
     private AppSettings CaptureSnapshot() => new()
     {
         ExperimentalTaskbarEmbed = ExperimentalTaskbarEmbed,
+        RunningDockEnabled = RunningDockEnabled,
         AutoStart = AutoStart,
         HotKeyEnabled = HotKeyEnabled,
         HotKeyCombo = HotKeyCombo,
         MainPanelHotKeyEnabled = MainPanelHotKeyEnabled,
         MainPanelHotKeyCombo = MainPanelHotKeyCombo,
+        ClipboardHotKeyEnabled = ClipboardHotKeyEnabled,
+        ClipboardHotKeyCombo = ClipboardHotKeyCombo,
         ThemeColor = ThemeColor,
         AccentPreferenceVersion = AccentPreferenceVersion,
         ThemeMode = ThemeMode,
@@ -229,6 +251,10 @@ internal sealed class AppSettings
         TaskbarIconStyle = TaskbarIconStyle,
         TaskbarIconPath = TaskbarIconPath,
         PanelOpacity = PanelOpacity,
+        DockPinned = DockPinned,
+        WeatherUseDeviceLocation = WeatherUseDeviceLocation,
+        WeatherManualPlace = WeatherManualPlace,
+        WeatherLastPlace = WeatherLastPlace,
         Shortcuts = Shortcuts.Select(item => new ShortcutItem { Name = item.Name, TargetPath = item.TargetPath }).ToList(),
         DirectoryGroups = DirectoryGroups.Select(item => new DirectoryGroupConfig { Path = item.Path, DisplayName = item.DisplayName }).ToList(),
         UserDirectories = UserDirectories.Select(item => new UserDirectory

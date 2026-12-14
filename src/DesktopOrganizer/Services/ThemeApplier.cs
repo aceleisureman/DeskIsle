@@ -34,6 +34,9 @@ internal static class ThemeApplier
         Put("BrushTextSecondary", palette.TextSecondary);
         Put("BrushTextTertiary", palette.TextTertiary);
         Put("BrushAccent", palette.Accent);
+        Put("BrushAccentBright", palette.AccentBright);
+        Put("BrushHover", palette.Hover);
+        Put("BrushHoverOverlay", WithAlpha(palette.TextPrimary, palette.IsLight ? (byte)0x08 : (byte)0x10));
         Put("BrushOverlayFill", palette.OverlayFill);
         Put("BrushOverlayStroke", palette.OverlayStroke);
     }

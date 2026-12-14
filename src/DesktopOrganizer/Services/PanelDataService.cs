@@ -3,10 +3,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using DesktopOrganizer.Models;
 using DesktopOrganizer.Core;
 using DesktopOrganizer.Native;
@@ -103,8 +105,10 @@ internal sealed partial class PanelDataService
             // 如果实时扫描已先完成，不允许旧快照覆盖新结果。
             if (cached is not null && revision == _catalogRevision && InstalledApps.Count == 0)
             {
-                _systemStartApps = cached.SystemApps;
-                foreach (var app in cached.Apps) InstalledApps.Add(app);
+                // 旧快照可能保存过重复入口，发布前按同一规则折叠。
+                var mergedApps = MergeDuplicateLaunchEntries(cached.Apps);
+                _systemStartApps = DropDuplicateSystemApps(mergedApps, cached.SystemApps);
+                foreach (var app in mergedApps) InstalledApps.Add(app);
                 LoadRecentApps();
                 OnInstalledAppsLoaded?.Invoke();
             }
@@ -314,38 +318,46 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
     {
         var requestId = Guid.NewGuid().ToString("N")[..8];
         var clock = Stopwatch.StartNew();
-        var result = await Task.Run(() =>
+        var result = await Task.Run(async () =>
         {
+            var queueMs = clock.ElapsedMilliseconds;
+            long? dispatchStart = null;
+            var route = "validate";
             var launchPath = path;
+            LaunchResult outcome;
+            int? pid = null;
+            Exception? failure = null;
             try
             {
-                App.Log($"launch[{requestId}]: requested name={System.Text.Json.JsonSerializer.Serialize(recentName)} path={System.Text.Json.JsonSerializer.Serialize(path)}");
                 if (string.IsNullOrWhiteSpace(path))
                     throw new ArgumentException("没有可用的程序启动路径。");
 
-                launchPath = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+                launchPath = path.Trim().Trim('"');
+                if (launchPath.Contains('%')) launchPath = Environment.ExpandEnvironmentVariables(launchPath);
                 var isShellApp = SystemStartAppCatalog.IsShellAppPath(launchPath);
-                if (!isShellApp && !Directory.Exists(launchPath) && !File.Exists(launchPath))
+                // 完整的应用路径由 Windows 在打开时检查。其他输入仍须是已存在的文件或目录。
+                var absoluteApp = !isShellApp && Path.IsPathFullyQualified(launchPath) && IsApplicationEntry(launchPath);
+                if (!isShellApp && !absoluteApp && !File.Exists(launchPath) && !Directory.Exists(launchPath))
                     throw new FileNotFoundException("程序或快捷方式已不存在，请检查安装位置。", launchPath);
 
-                var startInfo = new ProcessStartInfo
+                dispatchStart = clock.ElapsedMilliseconds;
+                var submitted = false;
+                if (absoluteApp && launchPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
                 {
-                    FileName = isShellApp ? "explorer.exe" : launchPath,
-                    UseShellExecute = true,
-                    Verb = "open"
-                };
-                if (isShellApp) startInfo.ArgumentList.Add(launchPath);
-                else if (Path.GetExtension(launchPath).Equals(".exe", StringComparison.OrdinalIgnoreCase)
-                    || Path.GetExtension(launchPath).Equals(".com", StringComparison.OrdinalIgnoreCase))
-                    startInfo.WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(launchPath))!;
-                // .lnk 仍交给 Shell，保留快捷方式里的参数、工作目录及窗口状态。
-                using var process = Process.Start(startInfo);
-                App.Log($"launch[{requestId}]: request accepted elapsedMs={clock.ElapsedMilliseconds} pid={process?.Id.ToString() ?? "none"} path={System.Text.Json.JsonSerializer.Serialize(launchPath)}");
-                return new LaunchResult(true, launchPath);
+                    route = "shortcut-async";
+                    submitted = await ShortcutShellLauncher.TrySubmitAsync(launchPath).ConfigureAwait(false);
+                }
+                // false 只表示尚未提交；Windows 已接受或明确拒绝的请求都不能再发一次。
+                if (!submitted)
+                {
+                    route = isShellApp ? "apps-folder" : "shell";
+                    pid = OpenWithDefaultShell(launchPath, isShellApp);
+                }
+                outcome = new LaunchResult(true, launchPath);
             }
             catch (Exception ex)
             {
-                App.Log($"launch[{requestId}]: failed elapsedMs={clock.ElapsedMilliseconds} path={System.Text.Json.JsonSerializer.Serialize(launchPath)} error={ex}");
+                failure = ex;
                 var message = ex switch
                 {
                     System.ComponentModel.Win32Exception { NativeErrorCode: 1223 } => "已取消启动。",
@@ -353,24 +365,53 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
                     System.ComponentModel.Win32Exception { NativeErrorCode: 5 } or UnauthorizedAccessException => "没有权限启动此程序，请检查访问权限。",
                     _ => ex.Message,
                 };
-                return new LaunchResult(false, launchPath, message);
+                outcome = new LaunchResult(false, launchPath, message);
             }
-        });
+            // 提交后才做日志序列化和写盘。dispatchMs 衡量系统调用返回，不代表目标窗口已出现。
+            var elapsed = clock.ElapsedMilliseconds;
+            var dispatchMs = dispatchStart.HasValue ? (elapsed - dispatchStart.Value).ToString() : "n/a";
+            var status = outcome.Accepted ? "request accepted" : "failed";
+            var error = failure is null ? string.Empty : $" error={failure}";
+            App.Log($"launch[{requestId}]: {status} elapsedMs={elapsed} queueMs={queueMs} dispatchMs={dispatchMs} " +
+                $"route={route} pid={pid?.ToString() ?? "none"} name={JsonSerializer.Serialize(recentName)} " +
+                $"path={JsonSerializer.Serialize(launchPath)}{error}");
+            return outcome;
+        }).ConfigureAwait(false);
 
-        if (result.Accepted && !string.IsNullOrWhiteSpace(recentName)
-            && System.Windows.Application.Current?.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher)
-        {
-            try
-            {
-                await dispatcher.InvokeAsync(() => RecordRecentApp(recentName, result.Path));
-            }
-            catch (Exception ex)
-            {
-                // 历史记录失败不应把已提交的启动请求变成失败，更不能自动重复启动。
-                App.Log($"launch[{requestId}]: history update failed error={ex}");
-            }
-        }
+        if (result.Accepted && !string.IsNullOrWhiteSpace(recentName))
+            _ = RecordAcceptedLaunchAsync(recentName, result.Path, requestId);
         return result;
+    }
+
+    private static int? OpenWithDefaultShell(string path, bool isShellApp)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = isShellApp ? "explorer.exe" : path,
+            UseShellExecute = true,
+            Verb = "open"
+        };
+        if (isShellApp) startInfo.ArgumentList.Add(path);
+        else if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
+            startInfo.WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        using var process = Process.Start(startInfo);
+        return process?.Id;
+    }
+
+    private async Task RecordAcceptedLaunchAsync(string name, string path, string requestId)
+    {
+        if (System.Windows.Application.Current?.Dispatcher is not
+            { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher) return;
+        try
+        {
+            // 历史记录绑定到界面，以后台优先级更新，不阻塞后续启动。
+            await dispatcher.InvokeAsync(() => RecordRecentApp(name, path), DispatcherPriority.Background)
+                .Task.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"launch[{requestId}]: history update failed error={ex}");
+        }
     }
 
     /// <summary>在资源管理器中打开并选中。</summary>
@@ -958,6 +999,7 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
         if (dirId == BuiltinApps || dirId == BuiltinFrequent || dirId == BuiltinQuick)
             return; // 这些视图由 ViewModel 直接处理
 
+        var stamp = PanelEventLog.Stamp();
         CancelDirectoryScan();
         var cancellation = new CancellationTokenSource();
         _directoryScanCancellation = cancellation;
@@ -994,6 +1036,7 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
             }
             if (!fromCache)
             {
+                var scanStamp = PanelEventLog.Stamp();
                 await Task.Run(() =>
                 {
                     // 页面切换属于正常取消：直接退出工作，不通过异常控制流程。
@@ -1007,6 +1050,8 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
                         && displayedDownloads.Select(entry => (entry.FullPath, entry.IsDirectory))
                             .ToHashSet().SetEquals(entries.Select(entry => (entry.FullPath, entry.IsDirectory)));
                 }); // 不传入 token，避免尚未开始的任务在 await 时抛出取消异常。
+                PanelEventLog.Event("scan.enumerate", PanelEventLog.Elapsed(scanStamp),
+                    $"dir={dirId} entries={entries.Count} cancelled={token.IsCancellationRequested}");
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -1039,6 +1084,8 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
             }
         }
         if (!downloadsUnchanged) OnEntriesLoaded?.Invoke(dirId, entries, error);
+        PanelEventLog.Event("scan.done", PanelEventLog.Elapsed(stamp),
+            $"dir={dirId} entries={entries.Count} cache={fromCache} cancelled={token.IsCancellationRequested}");
     }
 
     public void CancelDirectoryScan() => _directoryScanCancellation?.Cancel();
@@ -1135,7 +1182,9 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
             {
                 var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var seenLaunches = new HashSet<(string Path, string Arguments, string WorkingDirectory)>();
+                // 启动身份键只认目标与参数：工作目录不参与判重，否则机器级与用户级开始菜单的
+                // 两份同名快捷方式会被当成两个程序。
+                var launchSlots = new Dictionary<(string Target, string Arguments), int>();
                 var apps = new List<InstalledApp>();
 
                 // 开始菜单递归扫描；桌面只扫描本层，避免遍历用户工作目录。
@@ -1163,16 +1212,30 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
                                     || !File.Exists(shortcut.TargetPath) || !IsApplicationEntry(shortcut.TargetPath)) continue;
 
                                 var target = NormalizeAppPath(shortcut.TargetPath)!;
-                                var workingDirectory = NormalizeAppPath(shortcut.WorkingDirectory) ?? string.Empty;
-                                // 参数大小写可能有意义；路径按 Windows 的大小写不敏感规则去重。
-                                if (!seenLaunches.Add((target.ToUpperInvariant(), shortcut.Arguments,
-                                        workingDirectory.ToUpperInvariant()))) continue;
-
                                 var name = Path.GetFileNameWithoutExtension(lnk);
+                                // 参数大小写可能有意义；路径按 Windows 的大小写不敏感规则去重。
+                                var launch = (Target: target.ToUpperInvariant(),
+                                    Arguments: shortcut.Arguments?.Trim() ?? string.Empty);
+                                if (launchSlots.TryGetValue(launch, out var existing))
+                                {
+                                    // 同一次启动来自多份快捷方式：只留一条并择优，避免面板和搜索出现两个同名程序。
+                                    var candidate = new InstalledApp
+                                    {
+                                        Name = name.Trim(),
+                                        ExePath = lnk,
+                                        UsageTargetPath = target,
+                                        CanMatchUsageTarget = string.IsNullOrWhiteSpace(shortcut.Arguments),
+                                    };
+                                    if (PreferLaunchEntry(candidate, apps[existing])) apps[existing] = candidate;
+                                    seenPaths.Add(target);
+                                    continue;
+                                }
+
                                 if (TryAddInstalledApp(apps, seenPaths, seenNames, name, lnk, deduplicateName: false))
                                 {
                                     apps[^1].UsageTargetPath = target;
                                     apps[^1].CanMatchUsageTarget = string.IsNullOrWhiteSpace(shortcut.Arguments);
+                                    launchSlots[launch] = apps.Count - 1;
                                 }
                                 seenPaths.Add(target); // 避免注册表再补入同一程序的无参数入口。
                             }
@@ -1202,20 +1265,23 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
                     catch (Exception ex) { Debug.WriteLine($"读取应用启动入口失败：{ex.Message}"); }
                 }
 
+                // 桌面副本、注册表与开始菜单可能各自带出同一程序；统一按启动身份再折叠一次。
+                apps = MergeDuplicateLaunchEntries(apps);
+
                 var catalog = SystemStartAppCatalog.Read(apps.Select(a => a.ExePath)
                     .OfType<string>().Where(p => Path.GetExtension(p).Equals(".lnk", StringComparison.OrdinalIgnoreCase)));
                 foreach (var app in apps)
                     if (app.ExePath is { } entry && catalog.ShortcutAppIds.TryGetValue(entry, out var id))
                         app.AppUserModelId = id;
                 LoadCatalogIcons(apps, force);
-                var systemApps = catalog.Apps.Select(a => new InstalledApp
+                var systemApps = DropDuplicateSystemApps(apps, catalog.Apps.Select(a => new InstalledApp
                 {
                     Name = a.Name,
                     AppUserModelId = a.AppId,
                     ExePath = SystemStartAppCatalog.ShellPrefix + a.AppId,
                     UsageTargetPath = string.IsNullOrWhiteSpace(a.TargetPath) ? null
                         : SystemAppUsageReader.NormalizeIdentity(a.TargetPath),
-                });
+                }));
                 return (Apps: ReuseCatalogEntries(apps, previousApps),
                     SystemApps: ReuseCatalogEntries(systemApps, previousSystemApps));
             });
@@ -1379,6 +1445,14 @@ System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
     }
 
     private sealed record ShortcutTarget(string TargetPath, string Arguments, string WorkingDirectory);
+
+    /// <summary>读出快捷方式的真实启动目标；搜索索引用它识别同一程序的多份入口。</summary>
+    internal static string? ResolveLaunchTarget(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (!Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase)) return null;
+        return NormalizeAppPath(ResolveShortcut(path)?.TargetPath);
+    }
 
     /// <summary>读取启动信息用于去重和管理员启动；普通启动仍交给原始 .lnk。</summary>
     private static ShortcutTarget? ResolveShortcut(string lnkPath)

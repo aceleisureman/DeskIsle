@@ -5,6 +5,24 @@
     </ResourceDictionary.MergedDictionaries>
     <!-- 随程序集分发；无需安装系统字体。图标字体保持各控件的显式设置。 -->
     <FontFamily x:Key="UIFont">pack://application:,,,/DesktopOrganizer;component/Assets/Fonts/NotoSansSC/#Noto Sans SC, Microsoft YaHei UI, Segoe UI</FontFamily>
+    <!-- Dock 模板项在挂入 RunningDockWindow 视觉树前会先向 Application.Resources 回退解析，提供默认画刷消除 Resource not found 警告。 -->
+    <SolidColorBrush x:Key="RunningDockInk" Color="#F3F4F6"/>
+    <SolidColorBrush x:Key="RunningDockMuted" Color="#9CA3AF"/>
+    <SolidColorBrush x:Key="RunningDockStroke" Color="#55FFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockActive" Color="#A83B4252"/>
+    <SolidColorBrush x:Key="RunningDockPreviewTileSurface" Color="Transparent"/>
+    <SolidColorBrush x:Key="RunningDockPreviewTileStroke" Color="Transparent"/>
+    <SolidColorBrush x:Key="RunningDockPreviewThumbSurface" Color="#0EFFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewThumbStroke" Color="#16FFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewInk" Color="#F3F4F6"/>
+    <SolidColorBrush x:Key="RunningDockPreviewMuted" Color="#9CA3AF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewIconRing" Color="#0EFFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewIconRingStroke" Color="#26FFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewActiveDot" Color="#8B7CFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewTileHover" Color="#1CFFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewTileHoverStroke" Color="Transparent"/>
+    <SolidColorBrush x:Key="RunningDockPreviewTilePressed" Color="#2BFFFFFF"/>
+    <SolidColorBrush x:Key="RunningDockPreviewActiveStroke" Color="#8C8B7CFF"/>
     <!-- 内容边距只交给文本宿主，外层边框不重复扣除编辑区域。 -->
     <Style x:Key="AppTextBox" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{DynamicResource UIFont}"/>

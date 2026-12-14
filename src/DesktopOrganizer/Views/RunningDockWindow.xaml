@@ -1,0 +1,866 @@
+<Window x:Class="DesktopOrganizer.Views.RunningDockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DesktopOrganizer.Views"
+        Title="桌面 Dock" Width="72" Height="88" WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="Manual" Background="Transparent"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        FontFamily="{DynamicResource UIFont}" Foreground="{DynamicResource RunningDockInk}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <!-- 应用名称始终贴着当前图标的上方显示，避免系统默认提示漂移到窗口边缘。 -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Placement" Value="Top"/>
+            <Setter Property="VerticalOffset" Value="-6"/>
+            <Setter Property="HorizontalOffset" Value="0"/>
+            <Setter Property="HasDropShadow" Value="True"/>
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{DynamicResource RunningDockCardSurface}"
+                                BorderBrush="{DynamicResource RunningDockStroke}"
+                                BorderThickness="1" CornerRadius="8" Padding="10,5">
+                            <TextBlock Text="{TemplateBinding Content}"
+                                       Foreground="{DynamicResource RunningDockCardInk}"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="280"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 细窄极简滚动条：跟随全局配色，避免深色卡片出现刺眼的系统白底滚动条。 -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="MinWidth" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="0,4,4,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbPill" CornerRadius="3" Margin="1,0"
+                                                        Background="{DynamicResource RunningDockCardMuted}" Opacity="0.38"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbPill" Property="Opacity" Value="0.65"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbPill" Property="Opacity" Value="0.82"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Height" Value="6"/>
+                    <Setter Property="MinHeight" Value="6"/>
+                    <Setter Property="Margin" Value="4,0,4,2"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" Focusable="False"/>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb Focusable="False">
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border x:Name="ThumbPill" CornerRadius="3" Margin="0,1"
+                                                                Background="{DynamicResource RunningDockCardMuted}" Opacity="0.38"/>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="ThumbPill" Property="Opacity" Value="0.65"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsDragging" Value="True">
+                                                                <Setter TargetName="ThumbPill" Property="Opacity" Value="0.82"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" Focusable="False"/>
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RunningDockTile" TargetType="Button">
+            <Setter Property="Width" Value="56"/>
+            <Setter Property="Height" Value="64"/>
+            <Setter Property="Focusable" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="320"/>
+            <Setter Property="ToolTipService.Placement" Value="Top"/>
+            <Setter Property="ToolTipService.VerticalOffset" Value="-6"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+            <Setter Property="ToolTipService.BetweenShowDelay" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Height="64" Background="Transparent">
+                            <!-- 46×46 的透明尺寸框：只用来对齐托盘条的字形基准（TrayGlyphMetricsChecks 也在量它），
+                                 活动/焦点状态不再给它上底色或描边，点击之后图标保持原样。 -->
+                            <Border x:Name="TileFill" Width="46" Height="46" VerticalAlignment="Top" Margin="0,5,0,0"
+                                    CornerRadius="13" BorderThickness="1" BorderBrush="Transparent"/>
+                            <ContentPresenter x:Name="Glyph" Width="36" Height="36" Margin="0,10,0,0"
+                                              HorizontalAlignment="Center" VerticalAlignment="Top"
+                                              IsHitTestVisible="False"/>
+                            <Border x:Name="RunningDot" Width="4" Height="4" CornerRadius="2" Margin="0,0,0,7"
+                                    HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                    Background="{DynamicResource RunningDockMuted}" Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Running">
+                                <Setter TargetName="RunningDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <!--
+                                    和缩略图预览同一条规则：当前活动的应用只加宽底部小圆点，
+                                    不再给图标铺一层底色方块。点击之后图标本身保持原样，
+                                    不会被一圈背景边框框住。
+                                -->
+                                <Setter TargetName="RunningDot" Property="Width" Value="13"/>
+                                <Setter TargetName="RunningDot" Property="Background" Value="{DynamicResource RunningDockInk}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Glyph" Property="local:SettingsMotion.Y" Value="-9"/>
+                                <Setter TargetName="Glyph" Property="local:SettingsMotion.Scale" Value="1.32"/>
+                                <Setter TargetName="RunningDot" Property="Background" Value="{DynamicResource RunningDockInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <!-- 键盘焦点同样用小圆点表示：鼠标点击也会给按钮键盘焦点，
+                                     描边会在点击后一直留着，正是要去掉的那圈边框。 -->
+                                <Setter TargetName="RunningDot" Property="Width" Value="13"/>
+                                <Setter TargetName="RunningDot" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="RunningDot" Property="Background" Value="{DynamicResource RunningDockInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Glyph" Property="local:SettingsMotion.Y" Value="-2"/>
+                                <Setter TargetName="Glyph" Property="local:SettingsMotion.Scale" Value="0.94"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 底部固定入口用带 ContentPresenter 的样式：内容由调用处给出，
+             不能套 FolderRow（它的模板写死了目录行的绑定）。 -->
+        <Style x:Key="FolderFooterButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="FooterSurface" CornerRadius="11" Padding="8,6" Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="FooterSurface" Property="Background" Value="{DynamicResource RunningDockHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FooterSurface" Property="BorderBrush" Value="{DynamicResource RunningDockIconTileHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="FooterSurface" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Dock 上的线条图形使用双层描边：底下深色略粗、上面白色略细，
+             这样在深浅壁纸前都有足够对比（纯白色在浅壁纸上会糊掉）。 -->
+        <Style x:Key="DockGlyph" TargetType="Path">
+            <Setter Property="StrokeThickness" Value="1.7"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#000000" BlurRadius="5" ShadowDepth="1" Direction="270" Opacity="0.7"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DockGlyphHalo" TargetType="Path">
+            <Setter Property="Stroke" Value="#4C000000"/>
+            <Setter Property="StrokeThickness" Value="3.6"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <!-- 固定入口（启动器、工作目录）比运行中的应用图标更大，视觉上作为 Dock 的“把手”。 -->
+        <Style x:Key="RunningDockFixedTile" TargetType="Button" BasedOn="{StaticResource RunningDockTile}">
+            <Setter Property="Width" Value="62"/>
+            <Setter Property="Height" Value="64"/>
+            <Setter Property="Margin" Value="0"/>
+        </Style>
+        <!-- 目录磁贴：图标在上、名称在下，居中排列，与 Windows 开始菜单的网格视图一致。
+             悬停时整块浮起一层淡色底，不改变布局尺寸。 -->
+        <Style x:Key="FolderTile" TargetType="Button">
+            <Setter Property="Width" Value="92"/>
+            <Setter Property="Height" Value="88"/>
+            <Setter Property="Margin" Value="2,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TileSurface" CornerRadius="11" Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent" Padding="4,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource RunningDockCardTileHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource RunningDockIconTileHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource RunningDockCardTilePressed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 一级目录胶囊：选中时使用强调色的浅底和细描边。 -->
+        <Style x:Key="RootFolderItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="RootSurface" CornerRadius="16" Padding="15,7" Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <!-- 两种字重始终参与测量，选中时只改变可见性，标签宽度保持不变。 -->
+                            <Grid VerticalAlignment="Center" TextElement.FontSize="13">
+                                <TextBlock x:Name="RootName" Text="{Binding Name}" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource RunningDockCardMuted}"/>
+                                <TextBlock x:Name="SelectedRootName" Text="{Binding Name}" HorizontalAlignment="Center"
+                                           FontWeight="SemiBold" Visibility="Hidden"
+                                           Foreground="{DynamicResource RunningDockCardSelectedInk}"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RootSurface" Property="Background" Value="{DynamicResource RunningDockCardTileHover}"/>
+                                <Setter TargetName="RootName" Property="Foreground" Value="{DynamicResource RunningDockCardInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RootSurface" Property="Background" Value="{DynamicResource RunningDockCardSelected}"/>
+                                <Setter TargetName="RootSurface" Property="BorderBrush" Value="{DynamicResource RunningDockCardSelectedStroke}"/>
+                                <Setter TargetName="RootName" Property="Visibility" Value="Hidden"/>
+                                <Setter TargetName="SelectedRootName" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 右栏二级目录磁贴：真实图标 + 名称，按视口虚拟化。 -->
+        <Style x:Key="FolderTileSmall" TargetType="Button">
+            <Setter Property="Width" Value="112"/>
+            <Setter Property="Height" Value="118"/>
+            <Setter Property="Margin" Value="3,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TileSurface" CornerRadius="14" Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent" Padding="6,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource RunningDockCardTileHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource RunningDockIconTileHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource RunningDockCardTilePressed}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- 面包屑中的路径片段：最后一段是当前位置，不可点。 -->
+        <Style x:Key="FolderCrumb" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource RunningDockCardMuted}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CrumbFill" CornerRadius="5" Padding="5,2" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CrumbFill" Property="Background" Value="{DynamicResource RunningDockHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource RunningDockCardInk}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow"/>
+                                <Setter Property="Foreground" Value="{DynamicResource RunningDockCardInk}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RunningDockArrow" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="Foreground" Value="{DynamicResource RunningDockInk}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ArrowFill" Background="Transparent" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ArrowFill" Property="Background" Value="{DynamicResource RunningDockHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ArrowFill" Property="Opacity" Value="0.36"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 多窗口预览卡片里的一个窗口：默认透明融入外层卡片，避免“外框 + 内卡 + 黑底”三层叠加；
+             悬停时以轻柔底色提示可点击，缩略图贴合真实比例并用几何圆角裁切，无黑边留白。 -->
+        <Style x:Key="RunningDockPreviewTile" TargetType="Button">
+            <Setter Property="Width" Value="230"/>
+            <Setter Property="Height" Value="180"/>
+            <Setter Property="Focusable" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" CornerRadius="9"
+                                Background="{DynamicResource RunningDockPreviewTileSurface}"
+                                BorderBrush="{DynamicResource RunningDockPreviewTileStroke}"
+                                BorderThickness="1" Padding="6,6,6,5" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="6"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <!-- 顶部标题栏：右侧预留 26px 给悬停关闭按钮，活动点紧跟标题末尾 -->
+                                <Grid Grid.Row="0" Margin="2,0,26,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image Grid.Column="0" Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,7,0"
+                                           VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <DockPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" LastChildFill="True">
+                                        <Ellipse x:Name="ActiveDot" Width="5" Height="5" Margin="6,1,0,0"
+                                                 DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                 Fill="{DynamicResource RunningDockPreviewActiveDot}"
+                                                 Visibility="Collapsed"/>
+                                        <TextBlock x:Name="PreviewTitle" Text="{Binding Title}" FontSize="12"
+                                                   FontWeight="Normal" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource RunningDockPreviewInk}"/>
+                                    </DockPanel>
+                                </Grid>
+                                <!-- 缩略图画布：有截图时贴合真实比例居中呈现、零黑底留白；无截图时铺满柔和占位 -->
+                                <Border x:Name="ThumbFrame" Grid.Row="2" CornerRadius="8"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderBrush="{DynamicResource RunningDockPreviewThumbStroke}"
+                                        BorderThickness="1">
+                                    <Grid local:RoundedClip.Radius="7">
+                                        <Image x:Name="ThumbImage" Source="{Binding Thumbnail}" Stretch="Uniform"
+                                               SnapsToDevicePixels="True"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <!-- 缓存画面（窗口最小化 / 抓不到当前帧）压暗并加磨砂状态胶囊 -->
+                                        <Border x:Name="StaleBadge" VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                                                Margin="6" Padding="7,2.5" CornerRadius="8" Visibility="Collapsed"
+                                                Background="#CC0F141D" BorderBrush="#24FFFFFF" BorderThickness="1">
+                                            <TextBlock Text="{Binding StaleHint}" FontSize="10"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Foreground="#F3F4F6"/>
+                                        </Border>
+                                        <!-- 最小化或无法抓图时的柔和占位：居中圆形徽章 + 克制说明文字 -->
+                                        <Border x:Name="Placeholder" Background="Transparent" Visibility="Collapsed">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,0">
+                                                <Border Width="42" Height="42" CornerRadius="21" HorizontalAlignment="Center"
+                                                        Background="{DynamicResource RunningDockPreviewIconRing}"
+                                                        BorderBrush="{DynamicResource RunningDockPreviewIconRingStroke}"
+                                                        BorderThickness="1">
+                                                    <Image Source="{Binding Icon}" Width="22" Height="22"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Placeholder}" FontSize="11" Margin="0,9,0,0"
+                                                           LineHeight="16" LineStackingStrategy="BlockLineHeight"
+                                                           TextAlignment="Center" TextWrapping="Wrap" Opacity="0.82"
+                                                           Foreground="{DynamicResource RunningDockPreviewMuted}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="{DynamicResource RunningDockPreviewTileHover}"/>
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource RunningDockPreviewTileHoverStroke}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Hover">
+                                <Setter TargetName="Shell" Property="Background" Value="{DynamicResource RunningDockPreviewTileHover}"/>
+                                <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource RunningDockPreviewTileHoverStroke}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Shell" Property="Background" Value="{DynamicResource RunningDockPreviewTilePressed}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding HasThumbnail}" Value="False">
+                                <Setter TargetName="ThumbFrame" Property="HorizontalAlignment" Value="Stretch"/>
+                                <Setter TargetName="ThumbFrame" Property="VerticalAlignment" Value="Stretch"/>
+                                <Setter TargetName="ThumbFrame" Property="Background" Value="{DynamicResource RunningDockPreviewThumbSurface}"/>
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <!--
+                                    选中（当前活动窗口）不对 ThumbFrame 描边，用标题微加粗 + 极轻强调色圆点标识当前活动窗口。
+                                -->
+                                <Setter TargetName="PreviewTitle" Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="ActiveDot" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsStale}" Value="True">
+                                <Setter TargetName="ThumbImage" Property="Opacity" Value="0.72"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasStaleHint}" Value="True">
+                                <Setter TargetName="StaleBadge" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 预览卡片右上角的关闭按钮：贴合标题栏高度，悬停切换警示红底 -->
+        <Style x:Key="RunningDockPreviewClose" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CloseFill" CornerRadius="7" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="1">
+                            <Path x:Name="CloseGlyph" Data="{x:Static local:IconLibrary.Close}" Width="8" Height="8" Stretch="Uniform"
+                                  Stroke="{DynamicResource RunningDockPreviewMuted}" StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseFill" Property="Background" Value="#E53935"/>
+                                <Setter TargetName="CloseFill" Property="BorderBrush" Value="#33FFFFFF"/>
+                                <Setter TargetName="CloseGlyph" Property="Stroke" Value="#FFFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseFill" Property="Background" Value="#C62828"/>
+                                <Setter TargetName="CloseGlyph" Property="Stroke" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="DockRoot" MouseRightButtonUp="OnDockBackgroundRightButtonUp">
+        <!-- 玻璃白底：半透明渐变面 + 白色描边（顶部预留 20px 透明空间供图标上浮放大，不被窗口裁剪） -->
+        <Border Margin="0,20,0,0" CornerRadius="21" Background="{DynamicResource RunningDockSurface}"
+                BorderBrush="{DynamicResource RunningDockStroke}" BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect Color="#22303C" BlurRadius="22" ShadowDepth="5" Opacity="0.28"/>
+            </Border.Effect>
+        </Border>
+        <!-- 顶缘高光：给玻璃一点厚度与反光，不参与命中测试 -->
+        <Border Margin="1,21,1,1" CornerRadius="20" IsHitTestVisible="False"
+                Background="{DynamicResource RunningDockSheen}"/>
+        <!-- 内描边：细一圈的白色内框，强化玻璃边缘 -->
+        <Border Margin="1,21,1,1" CornerRadius="20" IsHitTestVisible="False"
+                BorderBrush="{DynamicResource RunningDockStroke}" BorderThickness="1" Opacity="0.55"/>
+        <!-- LastChildFill=False：应用区要显式 Dock，托盘条才能固定在最右端。 -->
+        <DockPanel x:Name="DockContent" Margin="8,18,8,0" LastChildFill="False">
+            <Button x:Name="LauncherButton" DockPanel.Dock="Left" Style="{StaticResource RunningDockFixedTile}"
+                    Click="OnMainPanelClick" ToolTip="打开桌面整理工具"
+                    ToolTipService.InitialShowDelay="0"
+                    AutomationProperties.Name="打开桌面整理工具">
+                <Image x:Name="LauncherIconImage" Width="36" Height="36"
+                       Stretch="Uniform" SnapsToDevicePixels="True"
+                       UseLayoutRounding="True" RenderOptions.BitmapScalingMode="HighQuality"
+                       IsHitTestVisible="False"/>
+            </Button>
+            <Button x:Name="FoldersButton" DockPanel.Dock="Left" Style="{StaticResource RunningDockFixedTile}"
+                    Click="OnFoldersClick" ToolTip="工作目录 · 悬停快速打开"
+                    ToolTipService.InitialShowDelay="600" AutomationProperties.Name="工作目录">
+                <Image x:Name="FoldersIconImage" Width="36" Height="36"
+                       Stretch="Uniform" SnapsToDevicePixels="True"
+                       UseLayoutRounding="True" RenderOptions.BitmapScalingMode="HighQuality"
+                       IsHitTestVisible="False"/>
+            </Button>
+            <Border x:Name="AppDivider" DockPanel.Dock="Left" Width="1" Margin="3,16,4,14"
+                    Background="{DynamicResource RunningDockStroke}" Visibility="Collapsed"/>
+            <Button x:Name="PreviousApps" DockPanel.Dock="Left" Style="{StaticResource RunningDockArrow}"
+                    Click="OnPreviousClick" Visibility="Collapsed" AutomationProperties.Name="向左查看应用">
+                <Path Data="{x:Static local:IconLibrary.ChevronLeft}" Width="12" Height="12" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+            </Button>
+            <!--
+                托盘图标镜像：图标来自 UIA，闪动状态来自像素采样，左键/右键转发到真实托盘图标。
+                固定在最右端，和左侧「启动器 / 工作目录 / 运行中的应用」用一条竖线隔开——
+                前者是系统托盘，后者是本工具自己的入口，性质不同。
+                DockPanel 里 Dock=Right 按出现顺序从右往左排，所以它必须写在 NextApps 之前
+                （更早出现的更靠外），否则翻页箭头会跑到托盘右边。
+            -->
+            <local:TrayStripView x:Name="DockTrayStrip" DockPanel.Dock="Right"
+                                 VerticalAlignment="Center" Margin="0,0,2,0"/>
+            <Button x:Name="NextApps" DockPanel.Dock="Right" Style="{StaticResource RunningDockArrow}"
+                    Click="OnNextClick" Visibility="Collapsed" AutomationProperties.Name="向右查看应用">
+                <Path Data="{x:Static local:IconLibrary.ChevronRight}" Width="12" Height="12" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+            </Button>
+            <Button x:Name="MoreApps" DockPanel.Dock="Left" Style="{StaticResource RunningDockArrow}"
+                    Visibility="Collapsed" Click="OnMoreAppsClick" Content="···" ToolTip="更多应用"
+                    AutomationProperties.Name="更多应用"/>
+            <ScrollViewer x:Name="AppViewport" DockPanel.Dock="Left"
+                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                          Focusable="False" PanningMode="HorizontalOnly" ScrollChanged="OnAppScrollChanged"
+                          Padding="0" BorderThickness="0" PreviewMouseWheel="OnAppMouseWheel">
+                <ScrollViewer.Template>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <!-- 扩展裁切区并给内容补回同等上边距，磁贴位置不变，上浮时有完整空间。 -->
+                        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="0,-12,0,0"
+                                                Content="{TemplateBinding Content}"
+                                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                CanContentScroll="False"/>
+                    </ControlTemplate>
+                </ScrollViewer.Template>
+                <ItemsControl x:Name="AppItems" AutomationProperties.Name="已打开的应用">
+                    <ItemsControl.Style>
+                        <Style TargetType="ItemsControl">
+                            <Setter Property="Margin" Value="0,12,0,0"/>
+                        </Style>
+                    </ItemsControl.Style>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <!--
+                                仅运行中的程序图标接收右键，按下时打开该程序的窗口菜单。
+                                悬停一律弹预览卡片（单窗口也有），所以文字提示统一关掉——
+                                否则气泡会和卡片叠在同一块区域。
+                            -->
+                            <Button Style="{StaticResource RunningDockTile}" Tag="Running" ToolTip="{Binding Hint}"
+                                    ToolTipService.IsEnabled="False"
+                                    AutomationProperties.Name="{Binding Hint}" Click="OnAppClick"
+                                    MouseEnter="OnDockTileEnter" MouseLeave="OnDockTileLeave"
+                                    PreviewMouseRightButtonDown="OnAppRightClick">
+                                <Grid>
+                                    <Border x:Name="Fallback" CornerRadius="11" Background="{DynamicResource RunningDockActive}"
+                                            BorderBrush="{DynamicResource RunningDockStroke}" BorderThickness="1" Visibility="Collapsed">
+                                        <TextBlock Text="{Binding Initial}" FontSize="19" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource RunningDockInk}"/>
+                                    </Border>
+                                    <!-- 图标已按可见内容裁成正方形，这里统一填满 36 内盒，
+                                         不再因各图标的透明留白而显得大小不一。 -->
+                                    <Image x:Name="WindowIcon" Source="{Binding Icon}" Width="36" Height="36"
+                                           Stretch="Uniform" SnapsToDevicePixels="True"
+                                           UseLayoutRounding="True" RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.Clip><RectangleGeometry Rect="0,0,36,36" RadiusX="8" RadiusY="8"/></Image.Clip>
+                                    </Image>
+                                </Grid>
+                            </Button>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
+                                    <Setter TargetName="Fallback" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="WindowIcon" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- 悬停工作目录按钮时弹出的快捷打开卡片；Popup 是独立窗口，可以盖在任务栏之上。
+             三段式：标题栏 / 可滚动列表 / 固定的底部入口。 -->
+        <Popup x:Name="FoldersFlyout" Placement="Top" PlacementTarget="{Binding ElementName=FoldersButton}"
+               VerticalOffset="-12" AllowsTransparency="True" StaysOpen="True" Focusable="False"
+               PopupAnimation="None">
+            <!-- 柔和玻璃卡片：稳定底色承托内容，颗粒和边缘高光仅作轻微点缀。 -->
+            <Grid x:Name="CardRoot" Width="1000" Height="632" Margin="0,0,0,8" Background="Transparent">
+                <Border x:Name="CardBase" CornerRadius="20" Background="{DynamicResource RunningDockCardSurface}"
+                        BorderBrush="{DynamicResource RunningDockCardStroke}" BorderThickness="1">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.26"/>
+                    </Border.Effect>
+                </Border>
+                <!-- 磨砂颗粒：极淡的噪点，让玻璃看起来有细微纹理而不是纯渐变 -->
+                <Border CornerRadius="19" Margin="1" IsHitTestVisible="False"
+                        Background="{DynamicResource RunningDockCardGrain}" Opacity="0.12"/>
+                <!-- 上缘高光与底部反光 -->
+                <Border CornerRadius="19" Margin="1" IsHitTestVisible="False"
+                        Background="{DynamicResource RunningDockCardSheen}"/>
+                <!-- 内描边：比外框细一圈、更亮，形成玻璃厚度 -->
+                <Border CornerRadius="19" Margin="1" IsHitTestVisible="False"
+                        BorderBrush="{DynamicResource RunningDockCardInnerStroke}" BorderThickness="1"/>
+                <!-- 顶缘镜面线：中间亮、两端消失 -->
+                <Border Height="1" Margin="22,1,22,0" VerticalAlignment="Top" IsHitTestVisible="False"
+                        Background="{DynamicResource RunningDockCardSpecular}"/>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Grid.RowSpan="3" Margin="1,1,1,0" CornerRadius="19,19,0,0"
+                            Background="{DynamicResource RunningDockCardHeaderSurface}" IsHitTestVisible="False"/>
+                    <Border Grid.Row="5" Grid.RowSpan="2" Margin="1,0,1,1" CornerRadius="0,0,19,19"
+                            Background="{DynamicResource RunningDockCardFooterSurface}" IsHitTestVisible="False"/>
+                    <!-- 标题栏 -->
+                    <DockPanel Grid.Row="0" Margin="18,14,18,12">
+                        <TextBlock DockPanel.Dock="Right" x:Name="FolderCount" FontSize="11.5" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource RunningDockCardMuted}"/>
+                        <TextBlock Text="工作目录" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource RunningDockCardInk}"/>
+                    </DockPanel>
+                    <Border Grid.Row="1" Height="1" Background="{DynamicResource RunningDockCardLine}"/>
+                    <!-- 一级目录：横向胶囊标签（对应 Launchpad 的分类栏） -->
+                    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled" Focusable="False"
+                                  Padding="14,10,14,10">
+                        <ListBox x:Name="RootList" Background="Transparent" BorderThickness="0"
+                                 FocusVisualStyle="{x:Null}"
+                                 ItemContainerStyle="{StaticResource RootFolderItem}"
+                                 SelectionChanged="OnRootSelected"
+                                 AutomationProperties.Name="一级工作目录">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                        </ListBox>
+                    </ScrollViewer>
+                    <Border Grid.Row="3" Height="1" Background="{DynamicResource RunningDockCardLine}"/>
+                    <!-- 二级目录：占满全宽的磁贴网格，点空白处打开选中的一级目录 -->
+                    <Grid x:Name="SecondPane" Grid.Row="4" Background="Transparent"
+                          MouseLeftButtonUp="OnSecondPaneClick">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <!-- 说明当前网格属于哪个一级目录、共几个子目录，避免“看起来是空的” -->
+                        <DockPanel Grid.Row="0" Margin="20,12,20,2">
+                            <TextBlock x:Name="SecondLevelCount" DockPanel.Dock="Right" FontSize="11.5"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource RunningDockCardMuted}"/>
+                            <TextBlock x:Name="SecondLevelCaption" FontSize="11.5" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource RunningDockCardMuted}"/>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" x:Name="FolderScroll" Padding="18,6,18,8" VerticalAlignment="Stretch"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      CanContentScroll="False" HorizontalContentAlignment="Stretch" Focusable="False">
+                            <ItemsControl x:Name="FolderItems" HorizontalAlignment="Stretch">
+                                <ItemsControl.Template>
+                                    <!-- 切换数据源时保留同一块面板和视口内的按钮。 -->
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <local:DockFolderPanel Loaded="OnFolderViewportLoaded" Unloaded="OnFolderViewportUnloaded"
+                                            Entries="{Binding ItemsSource, RelativeSource={RelativeSource TemplatedParent}}"
+                                            VerticalOffset="{Binding VerticalOffset, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                                            ViewportHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource FolderTileSmall}" Click="OnFolderOpen"
+                                                ToolTip="{Binding Path}"
+                                                AutomationProperties.Name="{Binding Name}">
+                                            <!-- 固定图标区与两行名称区，名称长度不会改变图标的位置。 -->
+                                            <Grid Width="98" Height="96" HorizontalAlignment="Center">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="60"/>
+                                                    <RowDefinition Height="6"/>
+                                                    <RowDefinition Height="30"/>
+                                                </Grid.RowDefinitions>
+                                                <!-- 真实资源管理器图标（含自定义图标）；取不到时才显示线条占位图标 -->
+                                                <Grid Grid.Row="0" Width="98" Height="60">
+                                                    <Image Source="{Binding Icon}" Width="56" Height="56"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                                           SnapsToDevicePixels="True"/>
+                                                    <Path Data="{x:Static local:DockIcons.Folder}"
+                                                          Width="34" Height="34"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Stroke="{DynamicResource RunningDockCardInk}"
+                                                          StrokeThickness="1.5" StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Visibility="{Binding Icon, Converter={x:Static local:NullToVisConverter.Instance}}"/>
+                                                </Grid>
+                                                <TextBlock Grid.Row="2" Text="{Binding Name}" FontSize="11.5" Height="30"
+                                                           TextAlignment="Center" TextWrapping="Wrap"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Top"
+                                                           LineHeight="15" LineStackingStrategy="BlockLineHeight"
+                                                           Foreground="{DynamicResource RunningDockCardInk}"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <!-- 该目录下没有子目录时的占位 -->
+                        <TextBlock Grid.Row="1" x:Name="FolderEmpty" Text="这个目录下没有子目录" FontSize="12.5"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="0,0,0,30" Visibility="Collapsed"
+                                   Foreground="{DynamicResource RunningDockCardMuted}"/>
+                    </Grid>
+                    <Border Grid.Row="5" Height="1" Background="{DynamicResource RunningDockCardLine}"/>
+                    <!-- 固定的底部入口：在根层打开主面板页，进入子目录后在资源管理器中打开当前目录 -->
+                    <Button Grid.Row="6" x:Name="FolderFooter" Style="{StaticResource FolderFooterButton}"
+                            Click="OnFoldersPageClick" Margin="8,6,8,7"
+                            AutomationProperties.Name="打开工作目录页面">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="32" Height="32" CornerRadius="9"
+                                    Background="{DynamicResource RunningDockIconTile}">
+                                <Viewbox Width="16" Height="16">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M4 4.5H20 M4 12H20 M4 19.5H20"
+                                              Stroke="{DynamicResource RunningDockIconInk}" StrokeThickness="1.7"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                            <TextBlock Grid.Column="1" x:Name="FolderFooterText" Text="打开工作目录页面" FontSize="12.5"
+                                       Margin="10,0,6,0"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource RunningDockCardInk}"/>
+                            <Path Grid.Column="2" Data="M 0,0 L 4,4 L 0,8" Width="4" Height="8"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{DynamicResource RunningDockCardMuted}" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Grid>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Popup>
+
+        <!-- 多窗口应用的窗口预览卡片：单层通透外卡直接承载标题与圆角缩略图，去掉多余的内框与高光叠层。
+             Popup 是独立窗口，能盖在任务栏与其它窗口之上，和任务栏预览的行为一致。 -->
+        <Popup x:Name="WindowPreviewFlyout" Placement="Relative" AllowsTransparency="True"
+               StaysOpen="True" Focusable="False" PopupAnimation="Fade">
+            <Border x:Name="PreviewCard" CornerRadius="14"
+                    Background="{DynamicResource RunningDockCardSurface}"
+                    BorderBrush="{DynamicResource RunningDockCardStroke}" BorderThickness="1"
+                    TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+                    Margin="0,0,0,8">
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" BlurRadius="26" ShadowDepth="6" Opacity="0.32"/>
+                </Border.Effect>
+                <!-- Margin="8,8,2,2" 配合每张卡片 Margin="0,0,6,6" 并居中，四周视觉留白对称 -->
+                <ItemsControl x:Name="PreviewItems" Margin="8,8,2,2"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              AutomationProperties.Name="窗口预览">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid x:Name="PreviewTile" Width="230" Margin="0,0,6,6">
+                                <Button x:Name="PreviewButton" Style="{StaticResource RunningDockPreviewTile}"
+                                        Click="OnPreviewClick" ToolTip="{Binding Title}"
+                                        AutomationProperties.Name="{Binding Title}"/>
+                                <Button x:Name="PreviewCloseButton" Style="{StaticResource RunningDockPreviewClose}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,9,7,0"
+                                        Visibility="Collapsed" Click="OnPreviewClose"
+                                        AutomationProperties.Name="关闭窗口"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <!--
+                                    悬停判定必须挂在包住两个按钮的 Grid 上，不能挂 PreviewButton：
+                                    × 叠在卡片上层，鼠标移到 × 上时 PreviewButton.IsMouseOver 变 false，
+                                    按钮被隐藏后鼠标又落回 PreviewButton 上重新显示——如此无限循环，表现为一直闪。
+                                    挂在 Grid 上时，鼠标在这两个按钮上任意位置都算悬停，不会自我触发。
+                                -->
+                                <DataTrigger Binding="{Binding IsMouseOver, ElementName=PreviewTile}" Value="True">
+                                    <Setter TargetName="PreviewCloseButton" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="PreviewButton" Property="Tag" Value="Hover"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </Popup>
+    </Grid>
+</Window>

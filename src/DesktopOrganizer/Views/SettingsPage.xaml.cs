@@ -136,6 +136,7 @@ public partial class SettingsPage : System.Windows.Controls.UserControl
         if (DataContext is SettingsViewModel vm)
         {
             if (ReferenceEquals(sender, MainPanelHotKeyBox)) vm.MainPanelHotKeyText = text;
+            else if (ReferenceEquals(sender, ClipboardHotKeyBox)) vm.ClipboardHotKeyText = text;
             else vm.HotKeyText = text;
         }
     }

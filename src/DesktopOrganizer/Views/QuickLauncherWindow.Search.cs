@@ -4,6 +4,7 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopOrganizer.Services;
@@ -68,11 +69,13 @@ public partial class QuickLauncherWindow
     private readonly SearchItemCollection _visibleSearchItems = new();
     private SearchEntry[] _searchIndex = Array.Empty<SearchEntry>();
     private DispatcherTimer _searchTimer = null!;
+    private DispatcherOperation? _publishResults;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource _iconCancellation = new();
-    private int _searchVersion, _iconVersion;
+    private int _searchVersion, _iconVersion, _displayedCatalogVersion = -1;
     private bool _catalogDirty = true, _closed, _iconUpdateQueued;
-    private string? _displayedQuery, _launchPendingQuery;
+    private string? _requestedQuery, _displayedQuery, _launchPendingQuery;
+    private LauncherItem? _manualSearchSelection;
 
     private void InitializeSearch()
     {
@@ -100,7 +103,8 @@ public partial class QuickLauncherWindow
     {
         CancelSearch();
         RenewIconRequests();
-        _displayedQuery = null;
+        _displayedQuery = _requestedQuery = null;
+        _manualSearchSelection = null;
         SearchSection.Visibility = Visibility.Collapsed;
         HomeSection.Visibility = Visibility.Visible;
         var selectedPath = SelectedItem?.Path;
@@ -166,63 +170,100 @@ public partial class QuickLauncherWindow
         QueueVisibleIcons();
     }
 
-    private void ScheduleSearch()
+    private static bool SameQuery(string? left, string? right)
+        => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    private bool HasCurrentResults(string query)
+        => !_catalogDirty && _displayedCatalogVersion == _catalogVersion
+            && SearchResults.IsEnabled && SameQuery(_displayedQuery, query);
+
+    private bool CanFinishSearch(string query)
+        => !_closed && IsVisible && !_menuOpen && !_imeComposing
+            && SameQuery(query, SearchBox.Text.Trim());
+
+    private void ScheduleSearch(bool immediate = false, bool launchWhenReady = false)
     {
-        if (_launchInProgress) return;
-        CancelSearch();
-        _launchPendingQuery = null;
+        if (_closed || !IsVisible || _menuOpen) return;
         var query = SearchBox.Text.Trim();
         if (query.Length == 0) { ShowHomeItems(); return; }
-        RenewIconRequests();
-        HomeSection.Visibility = Visibility.Collapsed;
-        SearchSection.Visibility = Visibility.Visible;
-        QueueLauncherSizeUpdate();
-        SearchResults.IsEnabled = false;
-        QueueVisibleIcons();
-        // 输入期间保留上一帧，避免每个字符都触发亮度、提示和空状态切换。
-        if (_displayedQuery is null)
+        if (!SameQuery(_requestedQuery, query))
         {
-            _visibleSearchItems.Clear();
+            CancelSearch();
+            _requestedQuery = query;
+            _manualSearchSelection = null;
+            RenewIconRequests();
+        }
+        if (!_imeComposing && HasCurrentResults(query))
+        {
+            if (launchWhenReady && (SearchResults.SelectedItem as LauncherItem ?? _visibleSearchItems.FirstOrDefault()) is { } item)
+                LaunchAndDismiss(item);
+            return;
+        }
+        if (SearchSection.Visibility != Visibility.Visible)
+        {
+            HomeSection.Visibility = Visibility.Collapsed;
+            SearchSection.Visibility = Visibility.Visible;
+            if (_visibleSearchItems.Count > 0) _visibleSearchItems.Clear();
             SearchSummary.Text = string.Empty;
             EmptySearch.Visibility = Visibility.Collapsed;
+            QueueLauncherSizeUpdate();
         }
+        // 保留上一帧，但旧行不能启动。重复的回车、刷新或输入法回调共用当前请求。
+        SearchResults.IsEnabled = false;
         if (_imeComposing) return;
-        if (!_catalogDirty && _queryCache.TryGetValue(query, out var cached)) ApplySearchResults(query, cached);
-        else _searchTimer.Start();
+        if (launchWhenReady) _launchPendingQuery = query;
+        if (_searchCancellation is not null) return;
+        if (!_catalogDirty && _queryCache.TryGetValue(query, out var cached))
+        {
+            _searchTimer.Stop();
+            DeliverSearchResults(query, cached, immediate);
+        }
+        else if (immediate || _launchPendingQuery is not null) StartSearch();
+        else if (!_searchTimer.IsEnabled) _searchTimer.Start();
     }
 
     private async void StartSearch()
     {
         _searchTimer.Stop();
-        if (_closed || !IsVisible || _imeComposing || _menuOpen || _launchInProgress) return;
-        var query = SearchBox.Text.Trim();
-        if (query.Length == 0) { ShowHomeItems(); return; }
-        var requestedVersion = _searchVersion;
-        if (!await EnsureSearchIndexAsync()) return;
-        if (_closed || !IsVisible || _imeComposing || _menuOpen || _launchInProgress || _catalogDirty || requestedVersion != _searchVersion
-            || query != SearchBox.Text.Trim()) return;
-        if (_queryCache.TryGetValue(query, out var cached)) { ApplySearchResults(query, cached); return; }
-        _searchCancellation?.Cancel();
+        if (_searchCancellation is not null || _requestedQuery is not { } query) return;
         using var request = new CancellationTokenSource();
         _searchCancellation = request;
-        var version = ++_searchVersion;
-        var catalogVersion = _catalogVersion;
-        var index = _searchIndex;
+        bool IsCurrent() => !request.IsCancellationRequested && CanFinishSearch(query);
         try
         {
-            var results = await Task.Run(() => FindMatches(index, query, request.Token));
-            if (request.IsCancellationRequested || version != _searchVersion || catalogVersion != _catalogVersion
-                || _catalogDirty || !IsVisible || _closed || _imeComposing
-                || !query.Equals(SearchBox.Text.Trim(), StringComparison.OrdinalIgnoreCase)) return;
-            if (_queryCache.Count >= 32) _queryCache.Clear();
-            _queryCache[query] = results;
-            ApplySearchResults(query, results);
+            // 请求从等待索引起就占用同一个位置。目录变更时重取索引，继续处理同一次回车。
+            while (IsCurrent())
+            {
+                if (!await EnsureSearchIndexAsync())
+                {
+                    if (IsCurrent()) ClearPendingLaunch();
+                    return;
+                }
+                if (!IsCurrent()) return;
+                if (_catalogDirty) continue;
+                if (!_queryCache.TryGetValue(query, out var results))
+                {
+                    var catalogVersion = _catalogVersion;
+                    var index = _searchIndex;
+                    results = await Task.Run(() => FindMatches(index, query, request.Token));
+                    if (!IsCurrent()) return;
+                    if (_catalogDirty || catalogVersion != _catalogVersion) continue;
+                    if (_queryCache.Count >= 32) _queryCache.Clear();
+                    _queryCache[query] = results;
+                }
+                DeliverSearchResults(query, results);
+                return;
+            }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"应用搜索失败：{ex}");
-            if (version == _searchVersion && IsVisible && !_closed) SearchSummary.Text = "搜索失败，请重新输入";
+            if (IsCurrent())
+            {
+                ClearPendingLaunch();
+                SearchSummary.Text = "搜索失败，按 Enter 重试";
+            }
         }
         finally { if (ReferenceEquals(_searchCancellation, request)) _searchCancellation = null; }
     }
@@ -230,43 +271,88 @@ public partial class QuickLauncherWindow
     private static LauncherItem[] FindMatches(SearchEntry[] index, string query, CancellationToken token)
     {
         var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var matches = new List<(SearchEntry Entry, int Score)>();
+        var exact = new List<LauncherItem>();
+        var prefixes = new List<LauncherItem>();
+        var substrings = new List<LauncherItem>();
+        var otherTerms = new List<LauncherItem>();
         foreach (var entry in index)
         {
             if (token.IsCancellationRequested) return Array.Empty<LauncherItem>();
-            if (!words.All(word => entry.Terms.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
-            var score = entry.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0
-                : entry.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 1
-                : entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ? 2 : 3;
-            matches.Add((entry, score));
+            if (!ContainsAllWords(entry.Terms, words)) continue;
+            var group = entry.Name.Equals(query, StringComparison.OrdinalIgnoreCase) ? exact
+                : entry.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? prefixes
+                : entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ? substrings : otherTerms;
+            group.Add(entry.Item);
         }
-        return matches.OrderBy(match => match.Score).ThenBy(match => match.Entry.Priority)
-            .ThenBy(match => match.Entry.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(match => match.Entry.Item).ToArray();
+        return [.. exact, .. prefixes, .. substrings, .. otherTerms];
+
+        static bool ContainsAllWords(string terms, string[] queryWords)
+        {
+            foreach (var word in queryWords)
+                if (!terms.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }
+    }
+
+    private void DeliverSearchResults(string query, LauncherItem[] results, bool immediate = false)
+    {
+        _publishResults?.Abort();
+        _publishResults = null;
+        if (immediate || SameQuery(_launchPendingQuery, query))
+        {
+            ApplySearchResults(query, results);
+            return;
+        }
+        // 匹配已经可用，普通列表更新让位给输入；紧接着按 Enter 可以直接取缓存启动。
+        var version = _catalogVersion;
+        _publishResults = Dispatcher.InvokeAsync(() =>
+        {
+            _publishResults = null;
+            if (version == _catalogVersion && !_catalogDirty && CanFinishSearch(query))
+                ApplySearchResults(query, results);
+        }, DispatcherPriority.Background);
     }
 
     private void ApplySearchResults(string query, LauncherItem[] results)
     {
-        var queryChanged = !string.Equals(_displayedQuery, query, StringComparison.OrdinalIgnoreCase);
+        var queryChanged = !SameQuery(_displayedQuery, query);
+        var target = _manualSearchSelection;
+        var selectionRemoved = target is not null && !results.Contains(target);
+        if (target is null || selectionRemoved)
+        {
+            _manualSearchSelection = null;
+            target = results.FirstOrDefault();
+        }
+        var launchRequested = SameQuery(_launchPendingQuery, query);
+        if (launchRequested)
+        {
+            ClearPendingLaunch();
+            if (!selectionRemoved && target is not null && IsActive && !PinnedList.IsKeyboardFocusWithin
+                && Keyboard.FocusedElement is not System.Windows.Controls.Button)
+            {
+                LaunchAndDismiss(target);
+                return;
+            }
+        }
         var previousSelection = SearchResults.SelectedItem as LauncherItem;
-        var keepSelection = queryChanged ? null : previousSelection?.Path;
         var scroll = SearchResults.Template?.FindName("PART_ScrollViewer", SearchResults) as ScrollViewer;
         var previousOffset = scroll?.VerticalOffset ?? 0;
         var resetRows = false;
         _displayedQuery = query;
+        _displayedCatalogVersion = _catalogVersion;
         _refreshing = true;
         try
         {
             resetRows = UpdateSearchRows(results);
             // 底部正在使用键盘导航时，异步搜索结果不能抢走其选中状态。
-            SearchResults.SelectedItem = PinnedList.IsKeyboardFocusWithin ? null
-                : results.FirstOrDefault(item => item.Path == keepSelection) ?? results.FirstOrDefault();
+            SearchResults.SelectedItem = PinnedList.IsKeyboardFocusWithin ? null : target;
             if (!PinnedList.IsKeyboardFocusWithin) PinnedList.SelectedIndex = -1;
             RecentList.SelectedIndex = -1;
         }
         finally { _refreshing = false; }
         SearchResults.IsEnabled = true;
-        SearchSummary.Text = $"{results.Length} 个应用";
+        SearchSummary.Text = launchRequested && selectionRemoved && results.Length > 0
+            ? "所选应用已移除，请重新选择" : $"{results.Length} 个应用";
         EmptySearch.Visibility = results.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (SearchResults.SelectedItem is { } selected
             && (queryChanged || !ReferenceEquals(previousSelection, selected))) SearchResults.ScrollIntoView(selected);
@@ -275,16 +361,11 @@ public partial class QuickLauncherWindow
             var version = _searchVersion;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
-                if (!_closed && IsVisible && version == _searchVersion && _displayedQuery == query)
+                if (!_closed && IsVisible && version == _searchVersion && HasCurrentResults(query))
                     scroll.ScrollToVerticalOffset(previousOffset);
             }));
         }
         QueueVisibleIcons();
-        if (_launchPendingQuery == query && !_menuOpen && !_imeComposing)
-        {
-            _launchPendingQuery = null;
-            if (SearchResults.SelectedItem is LauncherItem item) _ = LaunchAsync(item);
-        }
     }
 
     private bool UpdateSearchRows(LauncherItem[] results)
@@ -312,10 +393,15 @@ public partial class QuickLauncherWindow
     private void CancelSearch()
     {
         _searchTimer.Stop();
+        _publishResults?.Abort();
+        _publishResults = null;
         _searchCancellation?.Cancel();
         _searchCancellation = null;
         _searchVersion++;
+        ClearPendingLaunch();
     }
+
+    private void ClearPendingLaunch() => _launchPendingQuery = null;
 
     private void RenewIconRequests()
     {
@@ -359,7 +445,7 @@ public partial class QuickLauncherWindow
             || item.IconReady || item.PendingVersion == _iconVersion) return;
         var pinned = PinnedList.IsAncestorOf(element);
         var searching = !pinned && SearchSection.IsVisible;
-        if (searching && (!SearchResults.IsEnabled || _displayedQuery != SearchBox.Text.Trim())) return;
+        if (searching && (!SearchResults.IsEnabled || !SameQuery(_displayedQuery, SearchBox.Text.Trim()))) return;
         // 虚拟化预取行和被 ScrollViewer 裁掉的卡片仍可能 IsVisible=true，仅排队实际可见项目。
         FrameworkElement viewport = pinned ? PinnedScroll : searching ? SearchResults : ContentScroll;
         try
@@ -377,7 +463,7 @@ public partial class QuickLauncherWindow
         try
         {
             var presentation = await _presentation.ResolveAsync(item.OriginalName, item.Path, icon, token);
-            if (!token.IsCancellationRequested && !_closed && version == _iconVersion && sourceVersion == item.SourceVersion)
+            if (!token.IsCancellationRequested && !_closed && IsVisible && version == _iconVersion && sourceVersion == item.SourceVersion)
             {
                 var renamed = item.Name != presentation.Name;
                 item.Apply(presentation);

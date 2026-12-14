@@ -35,12 +35,11 @@ public partial class QuickLauncherWindow : Window
     private int _recentWheelDelta;
     private bool _launcherSizeUpdateQueued, _positioningLauncher;
     private bool _ready, _refreshing, _menuOpen, _imeComposing;
-    private long _imeGraceUntil;
+    private int? _imeEnterTimestamp;
     private ContextMenu? _openMenu;
     private double _backgroundOpacity = 1.0;
     private PanelPalette? _palette;
     private int _showVersion;
-    private bool _launchInProgress;
 
     public static readonly DependencyProperty TileColumnsProperty = DependencyProperty.Register(
         nameof(TileColumns), typeof(int), typeof(QuickLauncherWindow), new PropertyMetadata(8));
@@ -73,11 +72,15 @@ public partial class QuickLauncherWindow : Window
         };
         TextCompositionManager.AddPreviewTextInputStartHandler(this, (_, e) =>
         {
-            if (_launchInProgress) { e.Handled = true; return; }
+            if (!IsVisible) return;
+            // 普通字符由 WPF 在同一个输入事件中自动提交，无需进入选词状态。
+            if (e.TextComposition.AutoComplete == TextCompositionAutoComplete.On) return;
             _imeComposing = true;
-            _launchPendingQuery = null;
+            _imeEnterTimestamp = null;
             CancelSearch();
         });
+        // 有的输入法会处理 KeyUp，只要它经过窗口就应解除这一次选词按键的保护。
+        AddHandler(Keyboard.PreviewKeyUpEvent, new System.Windows.Input.KeyEventHandler(OnImeKeyUp), handledEventsToo: true);
         Closed += (_, _) =>
         {
             _closed = true;
@@ -107,12 +110,12 @@ public partial class QuickLauncherWindow : Window
     {
         var version = ++_showVersion;
         _imeComposing = false;
+        _imeEnterTimestamp = null;
         _recentExpanded = false;
         _recentWheelDelta = 0;
         _ready = false;
         try { SearchBox.Clear(); }
         finally { _ready = true; }
-        _launchPendingQuery = null;
         _refreshTimer.Stop();
         ShowHomeItems();
         // 先以透明状态建立 HWND，再按鼠标所在显示器的物理坐标定位。
@@ -169,27 +172,32 @@ public partial class QuickLauncherWindow : Window
         Resources["BrushBg"] = surface;
     }
 
-    internal void Dismiss()
+    internal void Dismiss() => DismissCore(null, null);
+
+    private void LaunchAndDismiss(LauncherItem item) => DismissCore(item.Path, item.OriginalName);
+
+    private void DismissCore(string? launchPath, string? launchName)
     {
+        if (_closed || !IsVisible) return;
         ++_showVersion;
-        _refreshTimer.Stop();
+        Hide();
+        // 窗口已经隐藏；让后台启动和下方的搜索、图标清理并行。
+        if (launchPath is not null) _data.Launch(launchPath, launchName);
         if (_openMenu is not null) _openMenu.IsOpen = false;
         _refreshTimer.Stop();
         CancelSearch();
         RenewIconRequests();
-        _launchPendingQuery = null;
         _imeComposing = false;
-        Hide();
+        _imeEnterTimestamp = null;
     }
 
     private void DismissWhenInactive()
     {
-        // UAC 或目标应用抢走焦点时仍在等待启动结果，避免失焦回调与启动完成处理竞争。
-        if (_closed || _launchInProgress || _menuOpen) return;
+        if (_closed || !IsVisible || _menuOpen) return;
         var version = _showVersion;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            if (!_closed && version == _showVersion && IsVisible && !IsActive && !_menuOpen && !_launchInProgress)
+            if (!_closed && version == _showVersion && IsVisible && !IsActive && !_menuOpen)
                 Dismiss();
         }));
     }
@@ -210,7 +218,7 @@ public partial class QuickLauncherWindow : Window
     {
         if (!_ready || _closed || !IsVisible || _positioningLauncher || _launcherSizeUpdateQueued) return;
         _launcherSizeUpdateQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             _launcherSizeUpdateQueued = false;
             if (_closed || !IsVisible) return;
@@ -269,15 +277,14 @@ public partial class QuickLauncherWindow : Window
         }
         _catalogDirty = true;
         ++_catalogVersion;
-        if (!_ready || _closed || _menuOpen || _launchInProgress) return;
+        if (!_ready || _closed || _menuOpen) return;
         _refreshTimer.Stop();
         _refreshTimer.Start();
     }
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => QueueRefresh();
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
-        if (!_ready || _launchInProgress) return;
-        ScheduleSearch();
+        if (_ready) ScheduleSearch();
     }
 
     private LauncherItem? SelectedItem => PinnedList.IsKeyboardFocusWithin ? PinnedList.SelectedItem as LauncherItem
@@ -288,21 +295,15 @@ public partial class QuickLauncherWindow : Window
     private void RefreshItems()
     {
         _refreshTimer.Stop();
-        var pendingLaunch = _launchPendingQuery;
-        if (_closed || _launchInProgress) return;
-        _ = EnsureSearchIndexAsync();
-        if (!IsVisible) return;
-        if (SearchBox.Text.Trim().Length == 0) ShowHomeItems();
-        else
+        if (_closed || _menuOpen) return;
+        if (!IsVisible || SearchBox.Text.Trim().Length == 0)
         {
-            RefreshPinnedItems();
-            ScheduleSearch();
-            if (pendingLaunch is not null && pendingLaunch == SearchBox.Text.Trim())
-            {
-                _launchPendingQuery = pendingLaunch;
-                StartSearch();
-            }
+            if (IsVisible) ShowHomeItems();
+            _ = EnsureSearchIndexAsync();
+            return;
         }
+        ScheduleSearch(immediate: true);
+        if (IsVisible) RefreshPinnedItems();
     }
 
     private void OnContentMouseWheel(object sender, MouseWheelEventArgs e)
@@ -379,62 +380,22 @@ public partial class QuickLauncherWindow : Window
         Dismiss();
         MainPanelRequested?.Invoke();
     }
-    private async Task LaunchAsync(LauncherItem item)
-    {
-        if (_closed || !IsVisible || _launchInProgress) return;
-        // 同时作废启动前排队的失焦回调，由这次启动结果决定是否收起窗口。
-        var version = ++_showVersion;
-        _launchInProgress = true;
-        try
-        {
-            _launchPendingQuery = null;
-            _imeComposing = false;
-            _refreshTimer.Stop();
-            CancelSearch();
-            SearchBox.IsReadOnly = true;
-            // IsEnabled 会触发系统 ListBox 模板的白色禁用背景。鼠标在这里拦截，
-            // 键盘、菜单和重复启动继续由 _launchInProgress 统一拦截。
-            LauncherResults.IsHitTestVisible = false;
-            PinnedSection.IsHitTestVisible = false;
-            var result = await _data.LaunchAsync(item.Path, item.OriginalName ?? item.Name);
-            if (_closed) return;
-            if (result.Accepted)
-            {
-                // 只收起发起请求的这一轮窗口，旧请求不能关闭用户重新呼出的窗口。
-                if (IsVisible && version == _showVersion) Dismiss();
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"launcher: launch failed error={ex}");
-        }
-        finally
-        {
-            _launchInProgress = false;
-            if (!_closed)
-            {
-                SearchBox.IsReadOnly = false;
-                LauncherResults.IsHitTestVisible = true;
-                PinnedSection.IsHitTestVisible = true;
-                if (IsVisible && !_menuOpen) _refreshTimer.Start();
-            }
-        }
-    }
     private void OnTileClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox list && e.OriginalSource is DependencyObject source
             && ItemsControl.ContainerFromElement(list, source) is ListBoxItem { DataContext: LauncherItem item })
         {
             e.Handled = true;
-            if (ReferenceEquals(list, SearchResults)
-                && (!SearchResults.IsEnabled || _catalogDirty || _displayedQuery != SearchBox.Text.Trim())) return;
-            _ = LaunchAsync(item);
+            if (ReferenceEquals(list, SearchResults) && !HasCurrentResults(SearchBox.Text.Trim())) return;
+            LaunchAndDismiss(item);
         }
     }
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_refreshing || e.AddedItems.Count == 0) return;
-        if (ReferenceEquals(sender, PinnedList)) _launchPendingQuery = null;
+        if (ReferenceEquals(sender, PinnedList)) ClearPendingLaunch();
+        if (ReferenceEquals(sender, SearchResults) && HasCurrentResults(SearchBox.Text.Trim()))
+            _manualSearchSelection = e.AddedItems[0] as LauncherItem;
         if (!ReferenceEquals(sender, RecentList)) RecentList.SelectedIndex = -1;
         if (!ReferenceEquals(sender, PinnedList)) PinnedList.SelectedIndex = -1;
         if (!ReferenceEquals(sender, SearchResults)) SearchResults.SelectedIndex = -1;
@@ -459,26 +420,54 @@ public partial class QuickLauncherWindow : Window
             }));
         }
     }
+    private void OnImeKeyUp(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
+        if (key == Key.Enter) _imeEnterTimestamp = null;
+    }
+
+    private void EndLauncherComposition(int timestamp)
+    {
+        _imeComposing = false;
+        if (Keyboard.IsKeyDown(Key.Enter) && _imeEnterTimestamp is null)
+        {
+            // TSF 可能先提交通知，再把同一条 WM_KEYDOWN 交给 WPF。
+            const int wmKeyDown = 0x0100, wmSysKeyDown = 0x0104, wmImeKeyDown = 0x0290;
+            const int vkReturn = 0x0D, vkProcessKey = 0xE5;
+            var message = ComponentDispatcher.CurrentKeyboardMessage;
+            var confirmingKey = (message.message is wmKeyDown or wmSysKeyDown or wmImeKeyDown)
+                && (message.wParam.ToInt64() is vkReturn or vkProcessKey);
+            _imeEnterTimestamp = confirmingKey ? message.time : timestamp;
+        }
+
+        // TextBox 通常会在随后的 TextChanged 安排搜索；选词结果未改变文字时再补一次。
+        var searchVersion = _searchVersion;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (searchVersion == _searchVersion && IsVisible && !_closed && !_imeComposing && !_menuOpen
+                && _launchPendingQuery is null)
+                ScheduleSearch();
+        }));
+    }
+
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (_launchInProgress)
+        if (!IsVisible) return;
+        var inputKey = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
+        if (_imeComposing || e.Key == Key.ImeProcessed)
         {
-            if (e.Key == Key.Escape) Dismiss();
-            e.Handled = true;
-            return;
-        }
-        if (e.Key == Key.Enter && e.IsRepeat) { e.Handled = true; return; }
-        if (_imeComposing)
-        {
-            if (e.Key == Key.Escape)
-            {
-                _imeComposing = false;
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-                { if (IsVisible && !_closed) ScheduleSearch(); }));
-            }
+            if (inputKey == Key.Enter) _imeEnterTimestamp = e.Timestamp;
+            if (_imeComposing && inputKey == Key.Escape) EndLauncherComposition(e.Timestamp);
             return; // 先由输入法完成选词或取消。
         }
-        if (e.Key == Key.ImeProcessed || Environment.TickCount64 < _imeGraceUntil || _menuOpen) return;
+        if (_menuOpen) return;
+        if (e.Key == Key.Enter)
+        {
+            // 即使输入法截走 KeyUp，下一次带新时间戳的按下也会直接放行。
+            var imeConfirmation = _imeEnterTimestamp == e.Timestamp;
+            _imeEnterTimestamp = null;
+            if (imeConfirmation || e.IsRepeat) { e.Handled = true; return; }
+        }
         if (e.Key == Key.Escape)
         {
             if (SearchBox.Text.Length > 0) { SearchBox.Clear(); SearchBox.Focus(); }
@@ -487,14 +476,15 @@ public partial class QuickLauncherWindow : Window
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F)
-        { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; return; }
+        { ClearPendingLaunch(); SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; return; }
+        if (e.Key == Key.Tab) ClearPendingLaunch();
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         if (Keyboard.FocusedElement is System.Windows.Controls.Button) return;
         if (PinnedList.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.Enter)
             {
-                if (PinnedList.SelectedItem is LauncherItem pinned) _ = LaunchAsync(pinned);
+                if (PinnedList.SelectedItem is LauncherItem pinned) LaunchAndDismiss(pinned);
                 e.Handled = true;
                 return;
             }
@@ -526,17 +516,15 @@ public partial class QuickLauncherWindow : Window
             var query = SearchBox.Text.Trim();
             if (e.Key == Key.Enter)
             {
-                if (!SearchResults.IsEnabled || _displayedQuery != query || _catalogDirty)
-                {
-                    _launchPendingQuery = query;
-                    StartSearch();
-                }
-                else if ((SearchResults.SelectedItem as LauncherItem ?? SearchResults.Items.Cast<LauncherItem>().FirstOrDefault()) is { } result) _ = LaunchAsync(result);
+                ScheduleSearch(immediate: true, launchWhenReady: true);
                 e.Handled = true;
             }
             else if (e.Key is Key.Down or Key.Up)
             {
-                if (SearchResults.IsEnabled && _displayedQuery == query && SearchResults.Items.Count > 0)
+                ClearPendingLaunch();
+                if (!HasCurrentResults(query)) ScheduleSearch(immediate: true);
+                var current = HasCurrentResults(query);
+                if (current && SearchResults.Items.Count > 0)
                 {
                     if (e.Key == Key.Down && SearchResults.SelectedIndex == SearchResults.Items.Count - 1 && PinnedList.Items.Count > 0)
                         FocusLauncherItem(PinnedList, 0);
@@ -547,17 +535,15 @@ public partial class QuickLauncherWindow : Window
                         SearchResults.ScrollIntoView(SearchResults.SelectedItem);
                     }
                 }
-                else if (e.Key == Key.Down && SearchResults.IsEnabled && _displayedQuery == query && PinnedList.Items.Count > 0)
+                else if (e.Key == Key.Down && current && PinnedList.Items.Count > 0)
                     FocusLauncherItem(PinnedList, 0);
-                else StartSearch();
                 e.Handled = true;
             }
             return;
         }
         if (e.Key == Key.Enter)
         {
-            if (_refreshTimer.IsEnabled) RefreshItems();
-            if (SelectedItem is { } item) _ = LaunchAsync(item);
+            if (SelectedItem is { } item) LaunchAndDismiss(item);
             e.Handled = true;
             return;
         }
@@ -587,14 +573,8 @@ public partial class QuickLauncherWindow : Window
     }
     private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (_launchInProgress) { e.Handled = true; return; }
-        if (_imeComposing)
-        {
-            _imeComposing = false;
-            _imeGraceUntil = Environment.TickCount64 + 120;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-            { if (IsVisible && !_closed) ScheduleSearch(); }));
-        }
+        if (!IsVisible) return;
+        if (_imeComposing) EndLauncherComposition(e.Timestamp);
         if (SearchBox.IsKeyboardFocusWithin || _menuOpen || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl)) return;
         SearchBox.Focus();
         SearchBox.CaretIndex = SearchBox.Text.Length;
@@ -604,7 +584,7 @@ public partial class QuickLauncherWindow : Window
     }
     private void OnTileContextOpening(object sender, ContextMenuEventArgs e)
     {
-        if (_launchInProgress) { e.Handled = true; return; }
+        if (!IsVisible) { e.Handled = true; return; }
         if (sender is not ListBoxItem { DataContext: LauncherItem item, ContextMenu: { } menu }
             || menu.Items.Count < 2 || menu.Items[0] is not MenuItem launch || menu.Items[1] is not MenuItem pin) return;
 
@@ -628,11 +608,12 @@ public partial class QuickLauncherWindow : Window
     private void OnMenuClosed(object sender, RoutedEventArgs e)
     {
         _menuOpen = false; _openMenu = null;
-        QueueRefresh();
+        // 仅关闭菜单没有改变应用目录；恢复被菜单暂停的刷新即可。
+        if (!_closed && IsVisible) _refreshTimer.Start();
         DismissWhenInactive();
     }
     private void OnMenuLaunch(object sender, RoutedEventArgs e)
-    { if (sender is MenuItem { DataContext: LauncherItem item }) _ = LaunchAsync(item); }
+    { if (sender is MenuItem { DataContext: LauncherItem item }) LaunchAndDismiss(item); }
     private void OnMenuPin(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem { DataContext: LauncherItem item }) return;

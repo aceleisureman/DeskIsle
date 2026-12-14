@@ -113,10 +113,12 @@ internal static class SystemStartAppCatalog
             var iid = typeof(IShellItemImageFactory).GUID;
             if (SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref iid, out factory) != 0
                 || factory is null) return null;
-            foreach (var size in new[] { 64, 48, 32, 96 })
+            // 先请求大尺寸并允许 Shell 返回更大的资源，避免 16/32 像素图标
+            // 被放大到 Dock 中后出现明显的锯齿和模糊。
+            foreach (var size in new[] { 96, 64, 48, 32 })
             {
-                // ICONONLY；不同应用包可能只提供特定尺寸的有效资源。
-                var result = factory.GetImage(new NativeSize { Width = size, Height = size }, 0x4, out bitmap);
+                // BIGGERSIZEOK | ICONONLY；不同应用包可能只提供特定尺寸的有效资源。
+                var result = factory.GetImage(new NativeSize { Width = size, Height = size }, 0x5, out bitmap);
                 try
                 {
                     if (result != 0 || bitmap == IntPtr.Zero) continue;

@@ -161,8 +161,20 @@ internal sealed class LauncherPresentationResolver : IDisposable
         var displayName = name;
         var detail = "应用程序";
         ImageSource? icon = null;
-        // 先复用目录已经加载的有效图标，只有缺失/通用图标才访问 Shell。
-        if (Usable(current)) icon = current;
+        // 优先复用目录缓存；小尺寸缓存图标在快捷搜索中会被放大，改向 Shell 请求更大的位图。
+        if (Usable(current))
+        {
+            icon = current;
+            if (current is BitmapSource currentBitmap
+                && Math.Min(currentBitmap.PixelWidth, currentBitmap.PixelHeight) < 96)
+            {
+                var shell = SystemStartAppCatalog.GetIcon(path);
+                if (Usable(shell) && shell is BitmapSource shellBitmap
+                    && Math.Min(shellBitmap.PixelWidth, shellBitmap.PixelHeight)
+                        > Math.Min(currentBitmap.PixelWidth, currentBitmap.PixelHeight))
+                    icon = shell;
+            }
+        }
         else
         {
             var shell = SystemStartAppCatalog.GetIcon(path);

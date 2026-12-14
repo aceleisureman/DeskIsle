@@ -67,6 +67,18 @@ public sealed class BoolToVisConverter : IValueConverter
         => value is Visibility v && v == Visibility.Visible;
 }
 
+/// <summary>布尔取反：面包屑最后一段是当前位置，需要禁用点击。</summary>
+public sealed class InverseBoolConverter : IValueConverter
+{
+    public static readonly InverseBoolConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value is not true;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value is not true;
+}
+
 /// <summary>空字符串 → Visible，非空 → Collapsed（搜索框水印）。</summary>
 public sealed class EmptyToVisConverter : IValueConverter
 {
@@ -200,6 +212,10 @@ public static class IconLibrary
     public static readonly Geometry Lightning = Build(
         "M13 2 L4 14h6l-1 8 9-12h-6z");
 
+    /// <summary>剪贴板。</summary>
+    public static readonly Geometry Clipboard = Build(
+        "M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2");
+
     /// <summary>文件夹。</summary>
     public static readonly Geometry Folder = Build(
         "M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z");
@@ -211,6 +227,30 @@ public static class IconLibrary
     /// <summary>加号。</summary>
     public static readonly Geometry Plus = Build(
         "M12 5v14 M5 12h14");
+
+    /// <summary>上移箭头。</summary>
+    public static readonly Geometry ArrowUp = Build("M12 19V5 M6 11l6-6 6 6");
+
+    /// <summary>下移箭头。</summary>
+    public static readonly Geometry ArrowDown = Build("M12 5v14 M6 13l6 6 6-6");
+
+    /// <summary>左尖括号。</summary>
+    public static readonly Geometry ChevronLeft = Build("M15 6l-6 6 6 6");
+
+    /// <summary>右尖括号。</summary>
+    public static readonly Geometry ChevronRight = Build("M9 6l6 6-6 6");
+
+    /// <summary>关闭（叉号）。</summary>
+    public static readonly Geometry Close = Build("M6 6l12 12 M18 6L6 18");
+
+    /// <summary>最小化（横线）。</summary>
+    public static readonly Geometry Minimize = Build("M5 12h14");
+
+    /// <summary>最大化（方框）。</summary>
+    public static readonly Geometry Maximize = Build("M5 5h14v14H5z");
+
+    /// <summary>右上打开箭头。</summary>
+    public static readonly Geometry ArrowUpRight = Build("M7 17L17 7 M9 7h8v8");
 
     // 菜单细线图标：统一 24×24 坐标，模板负责描边与状态颜色。
     public static readonly Geometry Open = Build("M14 4h6v6 M20 4L10 14 M10 4H5v15h15v-5");
@@ -278,6 +318,18 @@ public static class IconLibrary
         "M14 7h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z " +
         "M8 13h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z " +
         "M14 13h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z");
+}
+
+/// <summary>详细信息图形宿主：None 类型不显示画布。</summary>
+public sealed class DetailVisualVisibilityConverter : IValueConverter
+{
+    public static readonly DetailVisualVisibilityConverter Instance = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        value is DetailVisual.None or null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>已安装程序 → 快捷启动。将 InstalledApp 转为 ShortcutItem。</summary>

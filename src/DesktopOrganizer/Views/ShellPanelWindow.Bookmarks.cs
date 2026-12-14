@@ -43,6 +43,7 @@ public partial class ShellPanelWindow
         }
 
         CloseSettingsPage();
+        CloseWeatherPage();
         IsBookmarksPageOpen = true;
         MainPageContent.Visibility = Visibility.Collapsed;
         BrowserBookmarksFlyout.Visibility = Visibility.Visible;
@@ -68,7 +69,7 @@ public partial class ShellPanelWindow
         BrowserBookmarkFolders.IsEnabled = true;
         SettingsMotion.Stop(BrowserBookmarksFlyout);
         BrowserBookmarksFlyout.Visibility = Visibility.Collapsed;
-        if (!IsSettingsPageOpen) MainPageContent.Visibility = Visibility.Visible;
+        if (!IsSettingsPageOpen && !IsWeatherPageOpen) MainPageContent.Visibility = Visibility.Visible;
         IsBookmarksPageOpen = false;
     }
 

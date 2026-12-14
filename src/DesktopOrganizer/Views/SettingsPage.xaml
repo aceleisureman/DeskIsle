@@ -209,8 +209,6 @@
             <Setter Property="Width" Value="32"/>
             <Setter Property="MinWidth" Value="32"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
-            <Setter Property="FontSize" Value="13"/>
         </Style>
 
         <Style x:Key="DangerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -806,6 +804,20 @@
                             <Border Style="{StaticResource SettingRow}">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Path Data="{x:Static local:IconLibrary.Panel}" Style="{StaticResource SettingIcon}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="桌面 Dock" Style="{StaticResource RowTitle}"/>
+                                        <TextBlock Text="在屏幕底部置顶显示已打开的应用" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="2" IsChecked="{Binding RunningDockEnabled, Mode=TwoWay}"
+                                              Style="{StaticResource Win11CheckBox}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="显示桌面 Dock"/>
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource RowDivider}"/>
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Path Data="{x:Static local:IconLibrary.Lightning}" Style="{StaticResource SettingIcon}"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                                         <TextBlock Text="快捷启动快捷键" Style="{StaticResource RowTitle}"/>
@@ -833,6 +845,23 @@
                                                 Tag="1" Click="OnSettingsShortcutClick" AutomationProperties.Name="设置主界面快捷键"/>
                                         <CheckBox IsChecked="{Binding MainPanelHotKeyEnabled}" Style="{StaticResource Win11CheckBox}"
                                                   VerticalAlignment="Center" AutomationProperties.Name="启用主界面快捷键"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource RowDivider}"/>
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Path Data="{x:Static local:IconLibrary.Clipboard}" Style="{StaticResource SettingIcon}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="剪贴板历史快捷键" Style="{StaticResource RowTitle}"/>
+                                        <TextBlock Text="查看复制过的文本、图片与表情，点击即复制" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource Win11Button}" Content="更改" Margin="0,0,12,0"
+                                                Tag="1" Click="OnSettingsShortcutClick" AutomationProperties.Name="设置剪贴板快捷键"/>
+                                        <CheckBox IsChecked="{Binding ClipboardHotKeyEnabled}" Style="{StaticResource Win11CheckBox}"
+                                                  VerticalAlignment="Center" AutomationProperties.Name="启用剪贴板快捷键"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -948,6 +977,33 @@
                             <TextBlock Text="默认 Ctrl+Alt+D。点击输入框，按下组合键后保存。" Style="{StaticResource Hint}"/>
                         </StackPanel>
                     </Border>
+                    <TextBlock Text="剪贴板历史" Style="{StaticResource GroupLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="全局快捷键" Style="{StaticResource RowTitle}" Margin="0,0,0,6"/>
+                                    <TextBlock Text="在任意应用中呼出剪贴板历史，支持文本、图片、表情包与文件" Style="{StaticResource Hint}" Margin="0"/>
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" IsChecked="{Binding ClipboardHotKeyEnabled}" VerticalAlignment="Center"
+                                          Style="{StaticResource Win11CheckBox}" AutomationProperties.Name="启用剪贴板历史快捷键"/>
+                            </Grid>
+                            <Border Style="{StaticResource RowDivider}" Margin="0,16"/>
+                            <TextBlock Text="按键组合" Style="{StaticResource MetadataLabel}"/>
+                            <Grid Margin="0,4,0,4" MaxWidth="510" HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBox x:Name="ClipboardHotKeyBox"
+                                         Text="{Binding ClipboardHotKeyText, UpdateSourceTrigger=PropertyChanged}"
+                                         MinWidth="200" MinHeight="40" FontSize="15" TextAlignment="Center" Style="{StaticResource Win11TextBox}"
+                                         IsReadOnly="True" PreviewKeyDown="OnHotKeyPreviewKeyDown"
+                                         AutomationProperties.Name="剪贴板历史快捷键组合" AutomationProperties.HelpText="点击后按下新的组合键"/>
+                                <Button Grid.Column="1" Content="保存快捷键" MinHeight="40" Command="{Binding ApplyClipboardHotKeyCommand}"
+                                        Style="{StaticResource PrimaryButton}" Margin="10,0,0,0"/>
+                            </Grid>
+                            <TextBlock Text="默认 Ctrl+Alt+V。再次按下可收起，单击记录即写回剪贴板。" Style="{StaticResource Hint}"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 
@@ -961,9 +1017,15 @@
                                 <WrapPanel DockPanel.Dock="Right" Margin="12,0,0,0">
                                     <Button Content="添加应用" Command="{Binding AddShortcutCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"/>
                                     <Button Content="添加文件夹" Command="{Binding AddFolderShortcutCommand}" Style="{StaticResource Win11Button}" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74D;" Command="{Binding RemoveShortcutCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource DangerIconButton}" ToolTip="移除选中项" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74A;" Command="{Binding MoveShortcutUpCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource IconButton}" ToolTip="上移" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74B;" Command="{Binding MoveShortcutDownCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource IconButton}" ToolTip="下移"/>
+                                    <Button Command="{Binding RemoveShortcutCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource DangerIconButton}" ToolTip="移除选中项" Margin="0,0,6,0">
+                                        <Path Data="{x:Static local:IconLibrary.Remove}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <Button Command="{Binding MoveShortcutUpCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource IconButton}" ToolTip="上移" Margin="0,0,6,0">
+                                        <Path Data="{x:Static local:IconLibrary.ArrowUp}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <Button Command="{Binding MoveShortcutDownCommand}" CommandParameter="{Binding SelectedItem, ElementName=ShortcutList}" Style="{StaticResource IconButton}" ToolTip="下移">
+                                        <Path Data="{x:Static local:IconLibrary.ArrowDown}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
                                 </WrapPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="快捷启动项" Style="{StaticResource RowTitle}"/>
@@ -995,9 +1057,15 @@
                             <DockPanel>
                                 <WrapPanel DockPanel.Dock="Right" Margin="12,0,0,0">
                                     <Button Content="添加目录" Command="{Binding AddDirectoryGroupCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74D;" Command="{Binding RemoveDirectoryGroupCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource DangerIconButton}" ToolTip="移除选中目录" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74A;" Command="{Binding MoveDirectoryGroupUpCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource IconButton}" ToolTip="上移" Margin="0,0,6,0"/>
-                                    <Button Content="&#xE74B;" Command="{Binding MoveDirectoryGroupDownCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource IconButton}" ToolTip="下移"/>
+                                    <Button Command="{Binding RemoveDirectoryGroupCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource DangerIconButton}" ToolTip="移除选中目录" Margin="0,0,6,0">
+                                        <Path Data="{x:Static local:IconLibrary.Remove}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <Button Command="{Binding MoveDirectoryGroupUpCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource IconButton}" ToolTip="上移" Margin="0,0,6,0">
+                                        <Path Data="{x:Static local:IconLibrary.ArrowUp}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <Button Command="{Binding MoveDirectoryGroupDownCommand}" CommandParameter="{Binding SelectedItem, ElementName=GroupList}" Style="{StaticResource IconButton}" ToolTip="下移">
+                                        <Path Data="{x:Static local:IconLibrary.ArrowDown}" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Button>
                                 </WrapPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="工作目录" Style="{StaticResource RowTitle}"/>
@@ -1083,37 +1151,76 @@
                                 </RadioButton>
                             </UniformGrid>
                             <Border Style="{StaticResource RowDivider}" Margin="0,16"/>
-                            <TextBlock Text="配色风格" Style="{StaticResource RowTitle}" Margin="0,0,0,10"/>
+                            <TextBlock Text="全局配色风格" Style="{StaticResource RowTitle}"/>
+                            <TextBlock Text="同步应用于主面板、桌面 Dock 与设置页，与明暗模式独立组合。" Style="{StaticResource Hint}" Margin="0,4,0,10"/>
                             <!-- 固定色仅用于展示各风格的明暗预览，不参与界面主题。 -->
-                            <UniformGrid Columns="3" Margin="0,4,-8,0">
-                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}"
+                            <UniformGrid Columns="2" Margin="0,4,-8,-8">
+                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}" Margin="0,0,8,8"
                                              AutomationProperties.Name="冷白玻璃配色" IsChecked="{Binding IsGlassAppearance, Mode=TwoWay}">
                                     <StackPanel>
-                                        <Grid Width="76" Height="36" Margin="0,0,0,10">
-                                            <Border Background="#F0F5FC" BorderBrush="#C2CDDC" BorderThickness="1" CornerRadius="9"/>
-                                            <Border Width="28" Height="22" Background="#222B39" CornerRadius="6" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <Grid Width="96" Height="42" Margin="0,0,0,10">
+                                            <Border Background="#F5F8FD" BorderBrush="#BAC8DC" BorderThickness="1" CornerRadius="8"/>
+                                            <Border Width="47" HorizontalAlignment="Right" Background="#101621" CornerRadius="0,7,7,0" Margin="0,1,1,1"/>
+                                            <Border Width="14" HorizontalAlignment="Left" Background="#ECF2FA" CornerRadius="6,0,0,6" Margin="2"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#FFFFFF" BorderBrush="#D3DFEE" BorderThickness="1" CornerRadius="3" Margin="20,8,0,0"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#192231" BorderBrush="#3C5070" BorderThickness="1" CornerRadius="3" Margin="0,8,8,0"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#8FA2BC" CornerRadius="1.5" Margin="20,0,0,9"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#6C82A3" CornerRadius="1.5" Margin="0,0,12,9"/>
                                         </Grid>
                                         <TextBlock Text="冷白玻璃" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="清透霜白 · 深邃冷夜" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                                   Foreground="{DynamicResource BrushTextTertiary}"/>
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}"
-                                             AutomationProperties.Name="雾蓝配色" IsChecked="{Binding IsAdaptiveAppearance, Mode=TwoWay}">
+                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}" Margin="0,0,8,8"
+                                             AutomationProperties.Name="柔和雾蓝配色" IsChecked="{Binding IsAdaptiveAppearance, Mode=TwoWay}">
                                     <StackPanel>
-                                        <Grid Width="76" Height="36" Margin="0,0,0,10">
-                                            <Border Background="#E7EEF7" BorderBrush="#BAC8DB" BorderThickness="1" CornerRadius="9"/>
-                                            <Border Width="28" Height="22" Background="#303C4E" CornerRadius="6" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <Grid Width="96" Height="42" Margin="0,0,0,10">
+                                            <Border Background="#E5EEF8" BorderBrush="#A6BAD5" BorderThickness="1" CornerRadius="8"/>
+                                            <Border Width="47" HorizontalAlignment="Right" Background="#1B2536" CornerRadius="0,7,7,0" Margin="0,1,1,1"/>
+                                            <Border Width="14" HorizontalAlignment="Left" Background="#DAE6F4" CornerRadius="6,0,0,6" Margin="2"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#F3F7FD" BorderBrush="#C2D3E8" BorderThickness="1" CornerRadius="3" Margin="20,8,0,0"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#263348" BorderBrush="#495E80" BorderThickness="1" CornerRadius="3" Margin="0,8,8,0"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#7D96B8" CornerRadius="1.5" Margin="20,0,0,9"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#7B93B5" CornerRadius="1.5" Margin="0,0,12,9"/>
                                         </Grid>
                                         <TextBlock Text="柔和雾蓝" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="低饱和雾蓝 · 沉静护眼" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                                   Foreground="{DynamicResource BrushTextTertiary}"/>
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}"
+                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}" Margin="0,0,8,8"
                                              AutomationProperties.Name="石墨与珍珠白配色" IsChecked="{Binding IsMonochromeAppearance, Mode=TwoWay}">
                                     <StackPanel>
-                                        <Grid Width="76" Height="36" Margin="0,0,0,10">
-                                            <Border Background="#F5F5F4" BorderBrush="#C7C7CB" BorderThickness="1" CornerRadius="9"/>
-                                            <Border Width="28" Height="22" Background="#1B1B1D" CornerRadius="6" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <Grid Width="96" Height="42" Margin="0,0,0,10">
+                                            <Border Background="#F5F5F4" BorderBrush="#C2C2C6" BorderThickness="1" CornerRadius="8"/>
+                                            <Border Width="47" HorizontalAlignment="Right" Background="#1B1B1D" CornerRadius="0,7,7,0" Margin="0,1,1,1"/>
+                                            <Border Width="14" HorizontalAlignment="Left" Background="#ECECEA" CornerRadius="6,0,0,6" Margin="2"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#FFFFFE" BorderBrush="#D6D6D8" BorderThickness="1" CornerRadius="3" Margin="20,8,0,0"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#27272A" BorderBrush="#4A4A50" BorderThickness="1" CornerRadius="3" Margin="0,8,8,0"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#8F8F95" CornerRadius="1.5" Margin="20,0,0,9"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#7D7D85" CornerRadius="1.5" Margin="0,0,12,9"/>
                                         </Grid>
                                         <TextBlock Text="石墨 · 珍珠白" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="纯净中性灰 · 零色偏" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                                   Foreground="{DynamicResource BrushTextTertiary}"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton GroupName="PaletteStyle" Style="{StaticResource ThemeModeOption}" Margin="0,0,8,8"
+                                             AutomationProperties.Name="暖砂琥珀配色" IsChecked="{Binding IsWarmSandAppearance, Mode=TwoWay}">
+                                    <StackPanel>
+                                        <Grid Width="96" Height="42" Margin="0,0,0,10">
+                                            <Border Background="#F5F0E7" BorderBrush="#C8BCA9" BorderThickness="1" CornerRadius="8"/>
+                                            <Border Width="47" HorizontalAlignment="Right" Background="#1F1C18" CornerRadius="0,7,7,0" Margin="0,1,1,1"/>
+                                            <Border Width="14" HorizontalAlignment="Left" Background="#EBE4D8" CornerRadius="6,0,0,6" Margin="2"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#FDFBF7" BorderBrush="#DDD3C4" BorderThickness="1" CornerRadius="3" Margin="20,8,0,0"/>
+                                            <Border Width="22" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#2B2722" BorderBrush="#544C42" BorderThickness="1" CornerRadius="3" Margin="0,8,8,0"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="#A2937F" CornerRadius="1.5" Margin="20,0,0,9"/>
+                                            <Border Height="3" Width="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#958674" CornerRadius="1.5" Margin="0,0,12,9"/>
+                                        </Grid>
+                                        <TextBlock Text="暖砂 · 琥珀" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="温润纸感 · 柔和暖调" FontSize="11" HorizontalAlignment="Center" Margin="0,3,0,0"
+                                                   Foreground="{DynamicResource BrushTextTertiary}"/>
                                     </StackPanel>
                                 </RadioButton>
                             </UniformGrid>

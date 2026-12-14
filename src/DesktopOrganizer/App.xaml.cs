@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopOrganizer.Core;
+using DesktopOrganizer.Models;
 using DesktopOrganizer.Native;
 using DesktopOrganizer.Services;
 using DesktopOrganizer.ViewModels;
@@ -16,6 +18,9 @@ public partial class App : System.Windows.Application
     private HotZoneWindow? _fakeButton;
     private ShellPanelWindow? _panel;
     private QuickLauncherWindow? _quickLauncher;
+    private ClipboardHistoryWindow? _clipboardWindow;
+    private ClipboardHistoryService? _clipboardService;
+    private RunningDockWindow? _runningDock;
     private PopupController? _controller;
     private TaskbarAnchor? _anchor;
     private ITaskbarInfoProvider? _provider;
@@ -27,6 +32,7 @@ public partial class App : System.Windows.Application
     private SettingsWindow? _settingsWindow;
     private HotKeyService? _hotKey;
     private HotKeyService? _mainPanelHotKey;
+    private HotKeyService? _clipboardHotKey;
     private DispatcherTimer? _repositionTimer;
     private DispatcherTimer? _themeTimer;
     private bool _lastLightTheme;
@@ -42,6 +48,7 @@ public partial class App : System.Windows.Application
     private bool _forceExit;
     private bool _usingEmbed;
     private DateTime _nextEmbedAttemptUtc;
+    private long _nextDockRecoveryRefresh;
     private bool _isRepositioning;
     private Mutex? _singleInstanceMutex;
 
@@ -111,7 +118,7 @@ public partial class App : System.Windows.Application
             _anchor = new TaskbarAnchor();
             _embedder = new ExperimentalTaskbarEmbedder();
 
-            _panel = new ShellPanelWindow();
+            _panel = new ShellPanelWindow(new ChromeBookmarkService(), _settings);
             _fakeButton = CreateEntryWindow();
 
             // 任务栏入口图标：主题自适应 + 外部文件热注入 + Win32 图标下发
@@ -134,6 +141,7 @@ public partial class App : System.Windows.Application
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     Reposition();
                     _panel.SetPanelVisible(true);
+                    RefreshRunningDock();
                     _fakeButton.SetActiveLook(true);
                     LogPerf("open(reposition+show)", sw.Elapsed.TotalMilliseconds);
                     _panel.Dispatcher.BeginInvoke(
@@ -151,6 +159,7 @@ public partial class App : System.Windows.Application
                 close: () =>
                 {
                     _panel.SetPanelVisible(false);
+                    RefreshRunningDock();
                     _fakeButton.SetActiveLook(false);
                 },
                 isAutoHideBlocked: () =>
@@ -246,8 +255,9 @@ public partial class App : System.Windows.Application
             // Hook 是主路径；低频计时器兼顾漏报、注册失败和 Explorer 恢复。
             _repositionTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
             { Interval = TimeSpan.FromSeconds(1.5) };
-            _repositionTimer.Tick += (_, _) => RefreshShellWindows();
+            _repositionTimer.Tick += (_, _) => RefreshShellWindows(refreshDockApps: false);
             _repositionTimer.Start();
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ApplyRunningDockPreference));
 
             Log("OnStartup done mode=" + (_usingEmbed ? "experimental-embed" : "fake"));
 
@@ -552,6 +562,7 @@ public partial class App : System.Windows.Application
         {
             Reposition();
         }
+        RefreshRunningDock();
     }
 
     /// <summary>
@@ -653,11 +664,14 @@ public partial class App : System.Windows.Application
         _lastLightTheme = light;
         _lastAppearance = appearance;
         _lastAccent = accent;
+        double opacity = _settings?.PanelOpacity ?? 1.0;
         var palette = PanelPalette.Create(light, accent, appearance);
         ThemeApplier.ApplyMenuPalette(Resources, palette);
         _panel?.ApplyPalette(palette);
         _settingsWindow?.ApplyPalette(palette);
-        _quickLauncher?.ApplyPalette(palette, _settings?.PanelOpacity ?? 1.0);
+        _quickLauncher?.ApplyPalette(palette, opacity);
+        _clipboardWindow?.ApplyPalette(palette, opacity);
+        _runningDock?.ApplyPalette(light, opacity, palette);
         Log($"theme: {(light ? "light" : "dark")} accent=#{accent.R:X2}{accent.G:X2}{accent.B:X2}");
     }
 
@@ -696,6 +710,7 @@ public partial class App : System.Windows.Application
     {
         _hotKey = new HotKeyService();
         _mainPanelHotKey = new HotKeyService(firstHotKeyId: 3);
+        _clipboardHotKey = new HotKeyService(firstHotKeyId: 5);
         if (_panel is null) return;
 
         var hwnd = new System.Windows.Interop.WindowInteropHelper(_panel).EnsureHandle();
@@ -703,14 +718,21 @@ public partial class App : System.Windows.Application
         var source = System.Windows.Interop.HwndSource.FromHwnd(hwnd);
         if (source is null) return;
 
+        _clipboardService = new ClipboardHistoryService(Dispatcher);
+        _clipboardService.Attach(source);
+
         source.AddHook(_hotKey.HandleWindowMessage);
         _hotKey.Source = source;
         source.AddHook(_mainPanelHotKey.HandleWindowMessage);
         _mainPanelHotKey.Source = source;
+        source.AddHook(_clipboardHotKey.HandleWindowMessage);
+        _clipboardHotKey.Source = source;
         _mainPanelHotKey.HotKeyPressed += ShowMainPanel;
+        _clipboardHotKey.HotKeyPressed += ToggleClipboardHistory;
         _hotKey.HotKeyPressed += () =>
         {
             if (_panelData is null || _panel?.IsChildDialogOpen == true) return;
+            _clipboardWindow?.Dismiss();
             if (_quickLauncher?.IsVisible == true)
             {
                 _quickLauncher.Dismiss();
@@ -737,6 +759,17 @@ public partial class App : System.Windows.Application
                 : _mainPanelHotKey.Apply(mainCombo);
             if (error is not null) Log("main panel hotkey: " + error);
         }
+        if (_settings is { ClipboardHotKeyEnabled: true }
+            && HotKeyCombo.TryParse(_settings.ClipboardHotKeyCombo, out var clipCombo)
+            && clipCombo is not null)
+        {
+            var duplicate = (clipCombo.Modifiers == _hotKey.Current?.Modifiers && clipCombo.VirtualKey == _hotKey.Current?.VirtualKey)
+                || (clipCombo.Modifiers == _mainPanelHotKey.Current?.Modifiers && clipCombo.VirtualKey == _mainPanelHotKey.Current?.VirtualKey);
+            var error = duplicate
+                ? "剪贴板快捷键与其它快捷键重复，请在设置中修改。"
+                : _clipboardHotKey.Apply(clipCombo);
+            if (error is not null) Log("clipboard hotkey: " + error);
+        }
         // 空闲时准备 HWND 和索引；不显示窗口、不抢焦点，首次热键不再承担全部初始化。
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
@@ -750,6 +783,7 @@ public partial class App : System.Windows.Application
     {
         if (_forceExit || _panel is null || _controller is null || _panel.IsChildDialogOpen) return;
         _quickLauncher?.Dismiss();
+        _clipboardWindow?.Dismiss();
         Reposition();
         if (!_controller.IsOpen) _controller.Toggle();
         else _panel.SetPanelVisible(true);
@@ -771,10 +805,130 @@ public partial class App : System.Windows.Application
         return launcher;
     }
 
+    private void ToggleClipboardHistory()
+    {
+        if (_forceExit || _clipboardService is null || _panel?.IsChildDialogOpen == true) return;
+        if (_clipboardWindow?.IsVisible == true)
+        {
+            _clipboardWindow.Dismiss();
+            return;
+        }
+        _quickLauncher?.Dismiss();
+        _controller?.RequestCloseImmediate();
+        var window = EnsureClipboardWindow();
+        if (window is null) return;
+        window.SetHotKeyLabel(_settings?.ClipboardHotKeyCombo);
+        window.ShowWindow();
+    }
+
+    private ClipboardHistoryWindow? EnsureClipboardWindow()
+    {
+        if (_clipboardWindow is not null || _clipboardService is null || _forceExit) return _clipboardWindow;
+        var window = new ClipboardHistoryWindow(_clipboardService);
+        _clipboardWindow = window;
+        window.Closed += (_, _) => { if (ReferenceEquals(_clipboardWindow, window)) _clipboardWindow = null; };
+        var accent = _lastAccent ?? System.Windows.Media.Colors.White;
+        var palette = PanelPalette.Create(_lastLightTheme, accent, _lastAppearance);
+        window.ApplyPalette(palette, _settings?.PanelOpacity ?? 1.0);
+        return window;
+    }
+
     private void ApplyPanelOpacity(double opacity)
     {
         _panel?.SetPanelOpacity(opacity);
         _quickLauncher?.SetBackgroundOpacity(opacity);
+        _clipboardWindow?.SetBackgroundOpacity(opacity);
+        // Dock 卡片与主面板共用同一套调色板：主题模式、配色风格、强调色在设置里改一次，全局生效。
+        var accent = _lastAccent ?? System.Windows.Media.Colors.White;
+        _runningDock?.ApplyPalette(_lastLightTheme, opacity,
+            PanelPalette.Create(_lastLightTheme, accent, _lastAppearance));
+    }
+
+    private void ApplyRunningDockPreference()
+    {
+        if (_forceExit || _settings is null) return;
+        if (!_settings.RunningDockEnabled)
+        {
+            CloseRunningDock();
+            return;
+        }
+
+        if (_runningDock is null)
+        {
+            var dock = new RunningDockWindow();
+            dock.MainPanelRequested += ShowMainPanel;
+            // Dock 的工作目录卡片与主面板左栏共用同一份配置，新增目录后自动反映。
+            dock.FolderProvider = BuildDockFolders;
+            dock.FolderOpenRequested += OpenDockFolder;
+            dock.SetPinned(_settings.DockPinned);
+            dock.Closed += (_, _) => { if (ReferenceEquals(_runningDock, dock)) _runningDock = null; };
+            dock.ApplyPalette(_lastLightTheme, _settings.PanelOpacity,
+                PanelPalette.Create(_lastLightTheme, _lastAccent ?? System.Windows.Media.Colors.White, _lastAppearance));
+            _runningDock = dock;        }
+        RefreshRunningDock();
+    }
+
+    /// <summary>Dock 卡片显示的目录：自定义工作目录在前，桌面与下载在后。</summary>
+    private IReadOnlyList<DockFolder> BuildDockFolders()
+    {
+        var folders = new List<DockFolder>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string name, string? path)
+        {
+            // 这里只收集标签，路径是否可用由 Dock 在后台枚举时判断。
+            if (string.IsNullOrWhiteSpace(path)) return;
+            if (!seen.Add(Path.TrimEndingDirectorySeparator(path))) return;
+            folders.Add(new DockFolder(name, path));
+        }
+
+        var userDirectories = _panelData is null ? null : _panelData.UserDirectories;
+        foreach (var dir in userDirectories ?? Enumerable.Empty<UserDirectory>())
+            Add(dir.Name, dir.Path);
+        Add("桌面", Environment.GetFolderPath(Environment.SpecialFolder.Desktop, Environment.SpecialFolderOption.DoNotVerify));
+        if (_panelData is not null)
+            foreach (var builtin in _panelData.GetBuiltinDirectories())
+                if (!builtin.IsBuiltin || builtin.Path.Length > 0) Add(builtin.Name, builtin.Path);
+        return folders;
+    }
+
+    private static void OpenDockFolder(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException
+            or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine($"打开工作目录失败：{ex.Message}");
+        }
+    }
+
+    private void RefreshRunningDock(bool refreshApps = true)
+    {
+        if (_runningDock is null || _forceExit) return;
+        var now = Environment.TickCount64;
+        if (refreshApps || now >= _nextDockRecoveryRefresh)
+        {
+            refreshApps = true;
+            _nextDockRecoveryRefresh = now + 8_000;
+        }
+        else
+            refreshApps = false;
+        var wasVisible = _runningDock.IsDockVisible;
+        // Dock 开启后保持常驻置顶；主面板展开或 Shell 状态变化不再让它自动隐藏。
+        _runningDock.SetDockVisible(true);
+        if (refreshApps && wasVisible) _runningDock.QueueRefresh();
+    }
+
+    private void CloseRunningDock()
+    {
+        var dock = _runningDock;
+        if (dock is null) return;
+        _runningDock = null;
+        dock.MainPanelRequested -= ShowMainPanel;
+        dock.Close();
     }
 
     private void OpenDockSettings()
@@ -783,7 +937,7 @@ public partial class App : System.Windows.Application
         _panel.ShowSettingsPage(new SettingsViewModel(
             _settings, _panelData, _hotKey, _mainPanelHotKey,
             () => RefreshTheme(force: true),
-            ApplyPanelOpacity, _updates));
+            ApplyPanelOpacity, _updates, ApplyRunningDockPreference, _clipboardHotKey));
     }
 
     private void OpenSettings()
@@ -798,7 +952,7 @@ public partial class App : System.Windows.Application
                 _hotKey,
                 _mainPanelHotKey,
                 () => RefreshTheme(force: true),
-                ApplyPanelOpacity, _updates);
+                ApplyPanelOpacity, _updates, ApplyRunningDockPreference, _clipboardHotKey);
             _settingsWindow = new SettingsWindow
             {
                 DataContext = vm,
@@ -822,15 +976,19 @@ public partial class App : System.Windows.Application
     {
         _nextEmbedAttemptUtc = DateTime.MinValue;
         if (_provider is Win32TaskbarInfoProvider nativeProvider) nativeProvider.InvalidateShellCache();
+        _runningDock?.ResetTray();
     }
 
-    private void RefreshShellWindows()
+    private void RefreshShellWindows() => RefreshShellWindows(refreshDockApps: true);
+
+    private void RefreshShellWindows(bool refreshDockApps)
     {
         if (_forceExit) return;
         try
         {
             _overlayWatcher?.Refresh();
             Reposition();
+            RefreshRunningDock(refreshDockApps);
         }
         catch (Exception ex)
         {
@@ -904,6 +1062,33 @@ public partial class App : System.Windows.Application
         }
         finally { _isRepositioning = false; }
     }
+    /// <summary>最小化所有可见的顶层窗口（相当于显示桌面）。</summary>
+    private const int SwMinimize = 6;
+
+    private void MinimizeAllWindows()
+    {
+        try
+        {
+            var own = _panel is null
+                ? IntPtr.Zero
+                : new System.Windows.Interop.WindowInteropHelper(_panel).Handle;
+            NativeMethods.EnumWindows((hwnd, _) =>
+            {
+                if (hwnd == IntPtr.Zero || hwnd == own) return true;
+                if (!NativeMethods.IsWindowVisible(hwnd)) return true;
+                // 跳过工具窗口与无标题窗口，避免把桌面/任务栏一起最小化。
+                var ex = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+                if ((ex & NativeMethods.WS_EX_TOOLWINDOW) != 0) return true;
+                NativeMethods.ShowWindow(hwnd, SwMinimize);
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            Log($"最小化失败：{ex.Message}");
+        }
+    }
+
     private void ShutdownApp()
     {
         Log("ShutdownApp");
@@ -911,6 +1096,8 @@ public partial class App : System.Windows.Application
         _updates?.CancelForShutdown();
         _hotKey?.Dispose();
         _mainPanelHotKey?.Dispose();
+        _clipboardHotKey?.Dispose();
+        _clipboardService?.Dispose();
         _repositionTimer?.Stop();
         _deactivationCloseTimer?.Stop();
         _taskbarHook?.Dispose();
@@ -927,6 +1114,8 @@ public partial class App : System.Windows.Application
         {
             _settingsWindow?.Close();
             _quickLauncher?.Close();
+            _clipboardWindow?.Close();
+            CloseRunningDock();
             _fakeButton?.Close();
             _panel?.Close();
         }
@@ -964,8 +1153,11 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ShortcutShellLauncher.Shutdown();
         _hotKey?.Dispose();
         _mainPanelHotKey?.Dispose();
+        _clipboardHotKey?.Dispose();
+        _clipboardService?.Dispose();
         _updates?.CancelForShutdown();
         // 保存工作线程不依赖 Dispatcher；释放单实例锁前完成已提交的配置写入。
         _settings?.FlushPendingSavesAsync().GetAwaiter().GetResult();

@@ -29,6 +29,10 @@ public static class DockIcons
         "M3.5 17.5V7Q3.5 4.5 6 4.5H9Q10 4.5 10.7 5.2L12 6.5H18Q20.5 6.5 20.5 9 M4 18L7 10.5H20Q22 10.5 21.2 12.4L18.8 18.1Q18.3 19.5 16.8 19.5H5.5Q3.5 19.5 4 18Z");
     public static readonly Geometry Bookmark = Create(
         "M7.5 3.5H16.5Q18.5 3.5 18.5 5.5V19.5Q18.5 20.8 17.4 20.1L12 16.7L6.6 20.1Q5.5 20.8 5.5 19.5V5.5Q5.5 3.5 7.5 3.5Z");
+    public static readonly Geometry Weather = Create(
+        "M15.5 2V3.8 M20.8 4.2L19.5 5.5 M21 9.5H22.5 M10.2 4.2L11.5 5.5 " +
+        "M12.1 8.9A3.5 3.5 0 1 1 18.8 10.8 " +
+        "M6.2 20.3A4.1 4.1 0 0 1 5.8 12.1A5.5 5.5 0 0 1 16.4 11.5A4.4 4.4 0 1 1 17.3 20.3Z");
     public static readonly Geometry Settings = Create(
         "M10 3.5Q10 2.5 11 2.5H13Q14 2.5 14 3.5L14.3 5.2L16.1 6.2L17.7 5.6Q18.6 5.2 19.1 6.1L20.1 7.9Q20.6 8.8 19.8 9.4L18.5 10.5V13.5L19.8 14.6Q20.6 15.2 20.1 16.1L19.1 17.9Q18.6 18.8 17.7 18.4L16.1 17.8L14.3 18.8L14 20.5Q14 21.5 13 21.5H11Q10 21.5 10 20.5L9.7 18.8L7.9 17.8L6.3 18.4Q5.4 18.8 4.9 17.9L3.9 16.1Q3.4 15.2 4.2 14.6L5.5 13.5V10.5L4.2 9.4Q3.4 8.8 3.9 7.9L4.9 6.1Q5.4 5.2 6.3 5.6L7.9 6.2L9.7 5.2Z " +
         "M15.3 12A3.3 3.3 0 1 1 8.7 12A3.3 3.3 0 1 1 15.3 12Z");
@@ -51,5 +55,21 @@ public sealed class DockIconConverter : IValueConverter
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+public sealed class DockWidthConverter : IMultiValueConverter
+{
+    public static readonly DockWidthConverter Instance = new();
+
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values[0] is not double width || width <= 0) return 80d;
+        int slots = (values[1] is int builtins ? builtins : 4) + 4; // 工作目录、书签、天气、设置
+        // 两侧边距、内衬、边框与分隔线约 70 DIP；每个按钮另有 4 DIP 外边距。
+        return Math.Clamp(Math.Floor((width - 72) / slots) - 4, 24, 80);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }

@@ -18,8 +18,10 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     private readonly PanelDataService _data;
     private readonly HotKeyService _hotKey;
     private readonly HotKeyService _mainPanelHotKey;
+    private readonly HotKeyService? _clipboardHotKey;
     private readonly Action _applyTheme;
     private readonly Action<double> _applyOpacity;
+    private readonly Action? _applyRunningDock;
 
     private string _statusText = string.Empty;
     private bool _statusIsError;
@@ -29,6 +31,8 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     private string _hotKeyText;
     private bool _mainPanelHotKeyEnabled;
     private string _mainPanelHotKeyText;
+    private bool _clipboardHotKeyEnabled;
+    private string _clipboardHotKeyText;
     private string _selectedTheme;
     private double _panelOpacity;
     private bool _isPanelOpacityDragging;
@@ -49,6 +53,7 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
     public ICommand MoveDirectoryGroupDownCommand { get; }
     public ICommand ApplyHotKeyCommand { get; }
     public ICommand ApplyMainPanelHotKeyCommand { get; }
+    public ICommand ApplyClipboardHotKeyCommand { get; }
     public ICommand ResetAppearanceCommand { get; }
     public AppVersionInfo VersionInfo => AppVersionInfo.Current;
     public ICommand CopyVersionInfoCommand { get; }
@@ -61,14 +66,18 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         HotKeyService mainPanelHotKey,
         Action applyTheme,
         Action<double> applyOpacity,
-        AppUpdateViewModel? updates = null)
+        AppUpdateViewModel? updates = null,
+        Action? applyRunningDock = null,
+        HotKeyService? clipboardHotKey = null)
     {
         _settings = settings;
         _data = data;
         _hotKey = hotKey;
         _mainPanelHotKey = mainPanelHotKey;
+        _clipboardHotKey = clipboardHotKey;
         _applyTheme = applyTheme;
         _applyOpacity = applyOpacity;
+        _applyRunningDock = applyRunningDock;
         Updates = updates ?? new AppUpdateViewModel();
 
         _autoStart = settings.AutoStart;
@@ -76,6 +85,8 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         _hotKeyText = settings.HotKeyCombo;
         _mainPanelHotKeyEnabled = mainPanelHotKey.Current is not null;
         _mainPanelHotKeyText = settings.MainPanelHotKeyCombo;
+        _clipboardHotKeyEnabled = clipboardHotKey?.Current is not null;
+        _clipboardHotKeyText = settings.ClipboardHotKeyCombo;
         _selectedTheme = ThemePalette.IsKnown(settings.ThemeColor) ? settings.ThemeColor : ThemePalette.Options[0].Hex;
         _panelOpacity = Math.Clamp(settings.PanelOpacity, 0.3, 1.0);
 
@@ -90,6 +101,7 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         MoveDirectoryGroupDownCommand = new RelayCommand(p => MoveDirectoryGroup(p as DirectoryGroup, 1), p => CanMoveDirectoryGroup(p as DirectoryGroup, 1));
         ApplyHotKeyCommand = new RelayCommand(_ => ApplyHotKey());
         ApplyMainPanelHotKeyCommand = new RelayCommand(_ => ApplyMainPanelHotKey());
+        ApplyClipboardHotKeyCommand = new RelayCommand(_ => ApplyClipboardHotKey());
         ResetAppearanceCommand = new RelayCommand(_ => ResetAppearance());
         CopyVersionInfoCommand = new RelayCommand(_ => CopyVersionInfo());
         if (settings.MainPanelHotKeyEnabled && !_mainPanelHotKeyEnabled && mainPanelHotKey.Source is not null)
@@ -129,6 +141,19 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             _settings.AutoStart = value;
             SaveWithStatus(value ? "已启用开机自启。" : "已关闭开机自启。");
+        }
+    }
+
+    public bool RunningDockEnabled
+    {
+        get => _settings.RunningDockEnabled;
+        set
+        {
+            if (_settings.RunningDockEnabled == value) return;
+            _settings.RunningDockEnabled = value;
+            OnPropertyChanged();
+            _applyRunningDock?.Invoke();
+            SaveWithStatus(value ? "已显示桌面 Dock。" : "已隐藏桌面 Dock。");
         }
     }
 
@@ -196,6 +221,38 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool ClipboardHotKeyEnabled
+    {
+        get => _clipboardHotKeyEnabled;
+        set
+        {
+            if (_clipboardHotKeyEnabled == value) return;
+            _clipboardHotKeyEnabled = value;
+            OnPropertyChanged();
+
+            if (!value)
+            {
+                _clipboardHotKey?.Clear();
+                _settings.ClipboardHotKeyEnabled = false;
+                SaveWithStatus("剪贴板快捷键已停用。");
+                return;
+            }
+
+            ApplyClipboardHotKey();
+        }
+    }
+
+    public string ClipboardHotKeyText
+    {
+        get => _clipboardHotKeyText;
+        set
+        {
+            if (_clipboardHotKeyText == value) return;
+            _clipboardHotKeyText = value;
+            OnPropertyChanged();
+        }
+    }
+
     public string SelectedTheme
     {
         get => _selectedTheme;
@@ -252,11 +309,18 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         set { if (value) SetAppearance("Monochrome"); }
     }
 
+    public bool IsWarmSandAppearance
+    {
+        get => PanelPalette.NormalizeAppearance(_settings.PanelAppearance) == "WarmSand";
+        set { if (value) SetAppearance("WarmSand"); }
+    }
+
     private void NotifyAppearanceChanged()
     {
         OnPropertyChanged(nameof(IsGlassAppearance));
         OnPropertyChanged(nameof(IsAdaptiveAppearance));
         OnPropertyChanged(nameof(IsMonochromeAppearance));
+        OnPropertyChanged(nameof(IsWarmSandAppearance));
     }
 
     private void SetAppearance(string appearance)
@@ -265,7 +329,14 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         _settings.PanelAppearance = appearance;
         NotifyAppearanceChanged();
         _applyTheme();
-        SaveWithStatus("配色风格已更新。");
+        var displayName = appearance switch
+        {
+            "Adaptive" => "柔和雾蓝",
+            "Monochrome" => "石墨 · 珍珠白",
+            "WarmSand" => "暖砂 · 琥珀",
+            _ => "冷白玻璃",
+        };
+        SaveWithStatus($"全局配色风格已切换为「{displayName}」。");
     }
 
     public bool UseSystemAccent
@@ -371,7 +442,10 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         var error = combo.Modifiers == _mainPanelHotKey.Current?.Modifiers
             && combo.VirtualKey == _mainPanelHotKey.Current?.VirtualKey
             ? "此组合已用于打开主界面，请选择不同的快捷键。"
-            : _hotKey.Apply(combo);
+            : combo.Modifiers == _clipboardHotKey?.Current?.Modifiers
+                && combo.VirtualKey == _clipboardHotKey?.Current?.VirtualKey
+                ? "此组合已用于剪贴板历史，请选择不同的快捷键。"
+                : _hotKey.Apply(combo);
         if (error is not null)
         {
             SetStatus(error, isError: true);
@@ -402,7 +476,10 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         var error = combo.Modifiers == _hotKey.Current?.Modifiers
             && combo.VirtualKey == _hotKey.Current?.VirtualKey
             ? "此组合已用于快捷启动，请选择不同的快捷键。"
-            : _mainPanelHotKey.Apply(combo);
+            : combo.Modifiers == _clipboardHotKey?.Current?.Modifiers
+                && combo.VirtualKey == _clipboardHotKey?.Current?.VirtualKey
+                ? "此组合已用于剪贴板历史，请选择不同的快捷键。"
+                : _mainPanelHotKey.Apply(combo);
         if (error is not null)
         {
             _mainPanelHotKeyEnabled = _mainPanelHotKey.Current is not null;
@@ -418,6 +495,39 @@ internal sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(MainPanelHotKeyEnabled));
         OnPropertyChanged(nameof(MainPanelHotKeyText));
         SaveWithStatus($"主界面快捷键已生效：{combo.Format()}");
+    }
+
+    private void ApplyClipboardHotKey()
+    {
+        if (_clipboardHotKey is null) return;
+        if (!HotKeyCombo.TryParse(_clipboardHotKeyText, out var combo) || combo is null)
+        {
+            _clipboardHotKeyEnabled = _clipboardHotKey.Current is not null;
+            OnPropertyChanged(nameof(ClipboardHotKeyEnabled));
+            SetStatus("热键格式无效：至少需要一个修饰键和一个主键。", isError: true);
+            return;
+        }
+
+        var error = combo.Modifiers == _hotKey.Current?.Modifiers && combo.VirtualKey == _hotKey.Current?.VirtualKey
+            ? "此组合已用于快捷启动，请选择不同的快捷键。"
+            : combo.Modifiers == _mainPanelHotKey.Current?.Modifiers && combo.VirtualKey == _mainPanelHotKey.Current?.VirtualKey
+                ? "此组合已用于打开主界面，请选择不同的快捷键。"
+                : _clipboardHotKey.Apply(combo);
+        if (error is not null)
+        {
+            SetStatus(error, isError: true);
+            _clipboardHotKeyEnabled = _clipboardHotKey.Current is not null;
+            OnPropertyChanged(nameof(ClipboardHotKeyEnabled));
+            return;
+        }
+
+        _settings.ClipboardHotKeyCombo = combo.Format();
+        _settings.ClipboardHotKeyEnabled = true;
+        _clipboardHotKeyEnabled = true;
+        _clipboardHotKeyText = combo.Format();
+        OnPropertyChanged(nameof(ClipboardHotKeyEnabled));
+        OnPropertyChanged(nameof(ClipboardHotKeyText));
+        SaveWithStatus($"剪贴板快捷键已生效：{combo.Format()}");
     }
 
     private int _saveStatusVersion;

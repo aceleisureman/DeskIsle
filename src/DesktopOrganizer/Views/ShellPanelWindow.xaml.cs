@@ -29,8 +29,14 @@ public partial class ShellPanelWindow : Window
     public bool IsContextMenuOpen =>
         _isContextMenuOpen || BrowserBookmarksProfiles?.IsDropDownOpen == true
         || Environment.TickCount64 < _contextMenuGraceUntil;
+    /// <summary>
+    /// 短暂交互中，窗口即使失去焦点也不该隐藏：正在输入（含输入法组合）、
+    /// 天气定位交互、搜索框按下鼠标、以及刚敲完字的宽限期。
+    /// 设置页刻意不在其中——它只是面板内的一个页面，不是弹层；
+    /// 把它算进来会让“整个窗口失去焦点就隐藏”在设置页上完全失效。
+    /// </summary>
     public bool IsSearchInteractionActive =>
-        IsSettingsPageOpen || _isImeComposing
+        _isImeComposing || (IsWeatherPageOpen && _weatherPage?.IsLocationInteractionActive == true)
         || ((SearchBox.IsKeyboardFocusWithin || BrowserBookmarksSearch.IsKeyboardFocusWithin)
             && Mouse.LeftButton == MouseButtonState.Pressed)
         || Environment.TickCount64 < _searchInputGraceUntil;
@@ -60,9 +66,10 @@ public partial class ShellPanelWindow : Window
 
     public ShellPanelWindow() : this(new ChromeBookmarkService()) { }
 
-    internal ShellPanelWindow(ChromeBookmarkService bookmarkService)
+    internal ShellPanelWindow(ChromeBookmarkService bookmarkService, AppSettings? settings = null)
     {
         _browserBookmarkService = bookmarkService;
+        _weatherSettings = settings;
         InitializeComponent();
         TextCompositionManager.AddPreviewTextInputStartHandler(BrowserBookmarksSearch, OnSearchCompositionStarted);
         TextCompositionManager.AddPreviewTextInputUpdateHandler(BrowserBookmarksSearch, OnSearchCompositionUpdated);
@@ -82,9 +89,13 @@ public partial class ShellPanelWindow : Window
         Activated += (_, _) => QueueSearchFocus();
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible) { CloseSettingsPage(); CloseBrowserBookmarksFlyout(); }
+            if (!IsVisible) { CloseWeatherPage(); CloseSettingsPage(); CloseBrowserBookmarksFlyout(); }
         };
-        Closed += (_, _) => CloseBrowserBookmarksFlyout();
+        Closed += (_, _) =>
+        {
+            CloseWeatherPage();
+            CloseBrowserBookmarksFlyout();
+        };
         AddHandler(
             ContextMenuService.ContextMenuOpeningEvent,
             new ContextMenuEventHandler(OnAnyContextMenuOpening),
@@ -118,6 +129,7 @@ public partial class ShellPanelWindow : Window
         {
             if (e.PropertyName == nameof(ShellPanelViewModel.ActiveDirectory))
             {
+                CloseWeatherPage();
                 CloseSettingsPage();
                 CloseBrowserBookmarksFlyout();
             }
@@ -272,6 +284,7 @@ public partial class ShellPanelWindow : Window
 
         ThemeApplier.Apply(this, palette, _panelOpacity);
         _dockSettingsPage?.ApplyPalette(palette, _panelOpacity);
+        _weatherPage?.ApplyWeatherTheme(palette.IsLight, _panelOpacity);
         Resources["BrushBg"] = ThemeApplier.CreatePanelSurface(palette, _panelOpacity);
     }
 
@@ -297,6 +310,7 @@ public partial class ShellPanelWindow : Window
 
         ThemeApplier.ApplyBackgroundOpacity(this, _panelOpacity);
         _dockSettingsPage?.SetBackgroundOpacity(_panelOpacity);
+        _weatherPage?.ApplyWeatherTheme(_palette.IsLight, _panelOpacity);
     }
 
     public void SetPanelVisible(bool visible)
@@ -450,6 +464,7 @@ public partial class ShellPanelWindow : Window
     private void HidePanel()
     {
         if (!IsVisible || _fadeState == FadeState.Hiding) return;
+        CloseWeatherPage();
         CloseBrowserBookmarksFlyout();
         CloseSettingsPage();
 
@@ -595,6 +610,17 @@ public partial class ShellPanelWindow : Window
             return;
         }
 
+        if (IsWeatherPageOpen)
+        {
+            if (_weatherPage?.HandleEscape() != true)
+            {
+                CloseWeatherPage();
+                WeatherDockButton.Focus();
+            }
+            e.Handled = true;
+            return;
+        }
+
         if (IsSettingsPageOpen)
         {
             CloseSettingsPage();
@@ -629,7 +655,7 @@ public partial class ShellPanelWindow : Window
         => IsVisible && IsEnabled && IsMouseOver && (!requireActive || IsActive)
            && _fadeState != FadeState.Hiding && !IsChildDialogOpen && !IsContextMenuOpen
            && BrowserBookmarksFlyout.Visibility != Visibility.Visible
-           && !IsSettingsPageOpen
+           && !IsSettingsPageOpen && !IsWeatherPageOpen
            && SearchBox.IsVisible && SearchBox.IsEnabled && !_isImeComposing
            && Mouse.LeftButton != MouseButtonState.Pressed
            && Mouse.RightButton != MouseButtonState.Pressed
@@ -1222,6 +1248,7 @@ public partial class ShellPanelWindow : Window
     // ═══ 底部 Dock · 工作目录标签页 ═══
     private void OnFoldersDockClick(object sender, RoutedEventArgs e)
     {
+        CloseWeatherPage();
         CloseSettingsPage();
         CloseBrowserBookmarksFlyout();
         _viewModel?.ShowWorkDirectories();
@@ -1230,6 +1257,7 @@ public partial class ShellPanelWindow : Window
 
     private void OnBuiltinDockClick(object sender, RoutedEventArgs e)
     {
+        CloseWeatherPage();
         CloseSettingsPage();
         CloseBrowserBookmarksFlyout();
         QueueSearchFocus();
@@ -1271,6 +1299,7 @@ public partial class ShellPanelWindow : Window
 
     private void OnRequestAddDirectory()
     {
+        CloseWeatherPage();
         CloseSettingsPage();
         CloseBrowserBookmarksFlyout();
         var dialog = new AddDirectoryDialog(_palette)

@@ -20,7 +20,10 @@ internal static class NativeMethods
     public const int DWMWCP_DONOTROUND = 1;
     public const int DWMWCP_ROUND = 2;
     public const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    public const int DWMSBT_AUTO = 0;
+    public const int DWMSBT_NONE = 1;
     public const int DWMSBT_MAINWINDOW = 2;   // Mica
+    public const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic（磨砂玻璃）
     public const int DWMSBT_TABBEDWINDOW = 4; // MicaAlt
     public const int CS_DROPSHADOW = 0x00020000;
     public const int GCL_STYLE = -20;
@@ -260,4 +263,18 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    // ── 剪贴板监听 ──────────────────────────────────────────────────
+    public const int WM_CLIPBOARDUPDATE = 0x031D;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetClipboardSequenceNumber();
 }

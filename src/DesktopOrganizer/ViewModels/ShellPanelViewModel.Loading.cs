@@ -33,10 +33,12 @@ internal sealed partial class ShellPanelViewModel
 
     private async Task PreparePageAsync()
     {
+        var stamp = PanelEventLog.Stamp();
         var version = Interlocked.Increment(ref _pageWorkVersion);
         var view = CurrentView;
         var query = _searchText;
         var isSearching = !string.IsNullOrWhiteSpace(query);
+        var reported = false;
         try
         {
             if (view == ActiveViewType.InstalledApps)
@@ -104,6 +106,7 @@ internal sealed partial class ShellPanelViewModel
                 var columns = _directoryColumns;
                 var result = await RunPageWorkAsync(version, () => PrepareDirectory(source, query, columns));
                 if (result is null || version != _pageWorkVersion) return;
+                var publishStamp = PanelEventLog.Stamp();
                 VisibleEntries = result.Entries;
                 GroupedEntries = result.Groups;
                 DirectoryLetters = result.Letters;
@@ -113,9 +116,16 @@ internal sealed partial class ShellPanelViewModel
                 DirectoryRows = result.Rows;
                 EntriesEmpty = result.Entries.Count == 0;
                 IsLoadingEntries = false;
+                PanelEventLog.Event("page.publish", PanelEventLog.Elapsed(publishStamp),
+                    $"view=dir rows={result.Rows.Count} entries={result.Entries.Count} total={PanelEventLog.Elapsed(stamp):0.0}ms");
+                reported = true;
             }
             else return;
             _publishedPageVersion = version;
+            if (!reported)
+            {
+                PanelEventLog.Event("page.prepare", PanelEventLog.Elapsed(stamp), $"view={view} query='{query}'");
+            }
         }
         catch (Exception ex)
         {

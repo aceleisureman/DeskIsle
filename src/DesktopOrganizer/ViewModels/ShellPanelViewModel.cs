@@ -167,7 +167,103 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
     public void LoadRecentRowIcons(RecentAppRow row) => _ = _dataService.EnsureRecentAppIconsAsync(row.Apps);
 
     public void LoadDirectoryRowIcons(DirectoryEntryGroup row, Func<bool> isCurrent)
-        => _ = _dataService.EnsureDirectoryIconsAsync(row.Entries, isCurrent);
+    {
+        // 可见行的 Loaded / DataContextChanged / IsVisibleChanged 都会走到这里，
+        // 每次切换能触发八次以上。逐行提交会让图标读取在 gate 上排队（日志里 12 项拖了 130ms），
+        // 这里按 30ms 窗口把同一轮请求合并成一次。
+        foreach (var entry in row.Entries)
+        {
+            if (entry.Icon is null) _pendingIconEntries.Add(entry);
+        }
+        _directoryIconRequests++;
+        ScheduleIconFlush();
+    }
+
+    private readonly HashSet<DirectoryEntry> _pendingIconEntries = new();
+    private DispatcherTimer? _iconFlushTimer;
+
+    private void ScheduleIconFlush()
+    {
+        if (_pendingIconEntries.Count == 0) return;
+        _iconFlushTimer ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(30) };
+        _iconFlushTimer.Tick -= OnIconFlushTick;
+        _iconFlushTimer.Tick += OnIconFlushTick;
+        _iconFlushTimer.Stop();
+        _iconFlushTimer.Start();
+    }
+
+    private void OnIconFlushTick(object? sender, EventArgs e)
+    {
+        _iconFlushTimer?.Stop();
+        FlushPendingIcons();
+    }
+
+    /// <summary>把攒下的图标请求一次性交给数据层；切换目录时旧的批次直接作废。</summary>
+    private void FlushPendingIcons()
+    {
+        if (_pendingIconEntries.Count == 0) return;
+        var entries = _pendingIconEntries.ToArray();
+        _pendingIconEntries.Clear();
+        var generation = _iconGeneration;
+        var stamp = PanelEventLog.Stamp();
+        PanelEventLog.Event("icons.batch", 0, $"entries={entries.Length} requests={_directoryIconRequests}");
+        _ = _dataService.EnsureDirectoryIconsAsync(entries,
+            () => generation == _iconGeneration && _activeDirectory is not null).ContinueWith(_ =>
+                PanelEventLog.Event("icons.batch.done", PanelEventLog.Elapsed(stamp), $"entries={entries.Length}"));
+    }
+
+    /// <summary>本轮切换里图标加载请求的累计次数，诊断用。</summary>
+    internal int DirectoryIconRequests => _directoryIconRequests;
+
+    /// <summary>重置图标请求计数（每次切换目录时调用）。</summary>
+    internal void ResetIconRequestCounter()
+    {
+        if (_directoryIconRequests == 0) return;
+        PanelEventLog.Mark("icons.requests", $"count={_directoryIconRequests} across switch");
+        _directoryIconRequests = 0;
+    }
+
+    private int _directoryIconRequests;
+    private int _iconGeneration;
+
+    // ═══ UI 线程响应性探针 ═══
+    // 页面的数据整理是后台做的，但“回不回来”取决于 UI 线程有没有空：
+    // 日志里见过 publish 自身只花 0.003ms、却从发起到落地隔了 989ms 的情况。
+    // 这个探针按 100ms 打点，只记录迟到超过 60ms 的间隔，直接指出界面被谁占住了。
+    private DispatcherTimer? _responsivenessTimer;
+    private long _responsivenessStamp;
+    private bool _responsivenessEnabled = true;
+
+    /// <summary>关掉响应性探针（例如批量截图时避免干扰）。</summary>
+    internal bool ResponsivenessProbeEnabled
+    {
+        get => _responsivenessEnabled;
+        set
+        {
+            _responsivenessEnabled = value;
+            if (!value) _responsivenessTimer?.Stop();
+            else if (_responsivenessTimer is not null) { _responsivenessStamp = PanelEventLog.Stamp(); _responsivenessTimer.Start(); }
+        }
+    }
+
+    private void StartResponsivenessProbe()
+    {
+        if (!PanelEventLog.Enabled) return;
+        _responsivenessTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(100),
+        };
+        _responsivenessTimer.Tick += (_, _) =>
+        {
+            if (!_responsivenessEnabled) return;
+            var late = PanelEventLog.Elapsed(_responsivenessStamp);
+            _responsivenessStamp = PanelEventLog.Stamp();
+            if (late < 160) return; // 100ms 间隔 + 60ms 容忍
+            PanelEventLog.Event("ui.stall", late, $"view={CurrentView} rows={DirectoryRows.Count} loading={IsLoadingEntries}");
+        };
+        _responsivenessStamp = PanelEventLog.Stamp();
+        _responsivenessTimer.Start();
+    }
 
     private void RebuildRecentAppRows()
     {
@@ -258,6 +354,7 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
             Interval = TimeSpan.FromMilliseconds(180)
         };
         _searchTimer.Tick += (_, _) => ApplySearchFilter();
+        StartResponsivenessProbe();
 
         SwitchDirectoryCommand = new RelayCommand<UserDirectory>(SwitchDirectory);
         ShowMoreRecentAppsCommand = new RelayCommand<object>(_ =>
@@ -326,13 +423,24 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
     private void SwitchDirectory(UserDirectory? dir)
     {
         if (dir == null) return;
+        var stamp = PanelEventLog.Stamp();
+        var from = _activeDirectory?.Name ?? "(none)";
+        ResetIconRequestCounter();
+        // 上一轮的图标批次立即作废，别再拿旧目录的结果去填新列表。
+        _iconGeneration++;
+        _pendingIconEntries.Clear();
 
         // 取消旧激活
         foreach (var d in BuiltinDirectories) d.IsActive = false;
         foreach (var d in CustomDirectories) d.IsActive = false;
 
         dir.IsActive = true;
+        var setStamp = PanelEventLog.Stamp();
         ActiveDirectory = dir;
+        var activeMs = PanelEventLog.Elapsed(setStamp);
+
+        PanelEventLog.Event("panel.switch", PanelEventLog.Elapsed(stamp),
+            $"from={from} to={dir.Name} flags={PanelEventLog.Elapsed(setStamp) - activeMs:0.0}ms active={activeMs:0.0}ms entries={CurrentEntries.Count}");
     }
 
     /// <summary>进入工作目录标签页，默认选中列表中的第一个目录。</summary>
@@ -443,6 +551,7 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
 
     private void OnActiveChanged()
     {
+        var stamp = PanelEventLog.Stamp();
         InvalidatePendingFilter();
         _directoryScanPending = false;
         var id = _activeDirectory?.Id;
@@ -453,11 +562,13 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
         CurrentName = _activeDirectory?.Name ?? "工作目录";
         // 切换时直接清空搜索，避免按旧视图重建一次列表。
         SetField(ref _searchText, string.Empty, nameof(SearchText));
+        var clearStamp = PanelEventLog.Stamp();
         CurrentEntries.Clear();
         VisibleEntries.Clear();
         GroupedEntries.Clear();
         DirectoryLetters.Clear();
         DirectoryRows = Array.Empty<DirectoryEntryGroup>();
+        var clearMs = PanelEventLog.Elapsed(clearStamp);
 
         if (_activeDirectory is null)
         {
@@ -466,9 +577,11 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
             IsSearchVisible = false;
             IsLoadingEntries = false;
             EntriesEmpty = true;
+            PanelEventLog.Event("panel.active", PanelEventLog.Elapsed(stamp), $"id=null clear={clearMs:0.0}ms");
             return;
         }
 
+        var viewStamp = PanelEventLog.Stamp();
         switch (id)
         {
             case PanelDataService.BuiltinApps:
@@ -509,10 +622,14 @@ internal sealed partial class ShellPanelViewModel : INotifyPropertyChanged
                 SearchPlaceholder = "直接输入，搜索当前目录…";
                 IsLoadingEntries = true;
                 EntriesEmpty = false;
+                var scanStamp = PanelEventLog.Stamp();
                 _ = _dataService.LoadEntriesForDirectoryAsync(_activeDirectory.Id);
+                PanelEventLog.Event("panel.scan.enqueue", PanelEventLog.Elapsed(scanStamp), $"id={id}");
                 break;
         }
 
+        PanelEventLog.Event("panel.active", PanelEventLog.Elapsed(stamp),
+            $"id={id} clear={clearMs:0.0}ms view={PanelEventLog.Elapsed(viewStamp):0.0}ms");
     }
 
     private void OnEntriesLoaded(string dirId, List<DirectoryEntry> entries, string? error)

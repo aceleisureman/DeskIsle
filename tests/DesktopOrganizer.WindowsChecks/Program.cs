@@ -50,14 +50,82 @@ internal static partial class Program
                 {
                     await VerifyAboutUI(output);
                 }
+                else if (args.Contains("--dock-only"))
+                {
+                    VerifyIconNormalization();
+                    await VerifyRunningDockRender(output);
+                }
+                else if (args.Contains("--wechat-probe"))
+                {
+                    await ProbeWeChatFromDock(output);
+                }
+                else if (args.Contains("--wechat-restore"))
+                {
+                    await VerifyWeChatRestoreFromTray(output);
+                }
+                else if (args.Contains("--glyph-metrics-only"))
+                {
+                    await VerifyTrayGlyphMetrics(output);
+                }
+                else if (args.Contains("--hidden-tray-only"))
+                {
+                    await VerifyHiddenTrayIcons(output);
+                }
+                else if (args.Contains("--active-border-only"))
+                {
+                    await VerifyPreviewActiveBorder(output);
+                }
+                else if (args.Contains("--deactivate-only"))
+                {
+                    await VerifyPanelDeactivationHide(output);
+                }
+                else if (args.Contains("--dock-tray-only"))
+                {
+                    await VerifyDockTrayStripLayout(output);
+                }
+                else if (args.Contains("--close-stability-only"))
+                {
+                    await VerifyPreviewCloseStability(output);
+                }
+                else if (args.Contains("--preview-only"))
+                {
+                    await VerifyWindowPreview(output);
+                }
+                else if (args.Contains("--switch-only"))
+                {
+                    await VerifyDirectorySwitch(output);
+                    await VerifyDirectorySwitchInWindow(output);
+                    await VerifyPanelResponsiveness(output);
+                }
+                else if (args.Contains("--thumb-cache-only"))
+                {
+                    await VerifyThumbnailCache(output);
+                    await VerifyPreviewOpacity();
+                }
+                else if (args.Contains("--capture-only"))
+                {
+                    await VerifyThumbnailDiagnostics(Path.Combine(output, "captures"));
+                }
+                else if (args.Contains("--weather-only"))
+                {
+                    await VerifyMsnWeather();
+                    await VerifyWeatherPage(output);
+                }
                 else if (args.Contains("--search-only"))
                 {
                     await VerifyPinyinSearch();
+                    await VerifyLaunchDeduplication();
                 }
                 else if (args.Contains("--bookmarks-only"))
                 {
                     await VerifyChromeBookmarks(output);
                     await VerifyChromeBookmarksUI(output);
+                }
+                else if (args.Contains("--tray-only"))
+                {
+                    await VerifyTrayIcons(output, includeOverflow: args.Contains("--with-overflow"));
+                    await VerifyTrayStrip(output);
+                    await VerifyTrayEventLog(output);
                 }
                 else
                 {
@@ -68,11 +136,15 @@ internal static partial class Program
                         await VerifyPagingAndUI(output);
                         VerifyNativeEmbedding();
                         await VerifyHiddenTaskbarLayout(app);
+                        await VerifyWindowPreview(output);
                         await VerifyLiveRecords(output);
                         await VerifyChromeBookmarks(output);
                         await VerifyChromeBookmarksUI(output);
                         await VerifyAboutUI(output);
                         await VerifyPinyinSearch();
+                        await VerifyLaunchDeduplication();
+                        await VerifyMsnWeather();
+                        await VerifyWeatherPage(output);
                     }
                 }
                 WriteJson(Path.Combine(output, "checks.json"), new { Checks = _checks, Passed });

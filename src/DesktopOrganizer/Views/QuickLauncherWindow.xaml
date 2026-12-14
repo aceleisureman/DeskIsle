@@ -6,6 +6,7 @@
         AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" Topmost="True"
         WindowStartupLocation="Manual" FontFamily="{DynamicResource UIFont}" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
+        local:SettingsMotion.Enabled="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
         RenderOptions.BitmapScalingMode="HighQuality"
         PreviewKeyDown="OnPreviewKeyDown" PreviewTextInput="OnPreviewTextInput">
@@ -32,7 +33,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="ScrollBar">
+        <Style x:Key="LauncherVerticalBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="8"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Template">
@@ -47,6 +48,28 @@
                                 <Track.Thumb><Thumb Style="{StaticResource SlimScrollThumb}"/></Track.Thumb>
                                 <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/></Track.IncreaseRepeatButton>
                             </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LauncherVerticalScroll" TargetType="ScrollViewer">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}"
+                                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"
+                                       Style="{StaticResource LauncherVerticalBar}" Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -117,9 +140,9 @@
             </Setter>
         </Style>
         <Style x:Key="SectionLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="LauncherTile" TargetType="ListBoxItem">
@@ -129,6 +152,7 @@
             <Setter Property="Padding" Value="6,8,6,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="ToolTipService.InitialShowDelay" Value="900"/>
             <Setter Property="ToolTipService.BetweenShowDelay" Value="200"/>
@@ -160,38 +184,23 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid Background="Transparent" SnapsToDevicePixels="True">
-                            <Border x:Name="SelectionSurface" CornerRadius="8" Background="{DynamicResource BrushHoverOverlay}" Opacity="0"/>
-                            <Border x:Name="HoverSurface" CornerRadius="8" Background="{DynamicResource BrushHoverOverlay}" Opacity="0"/>
-                            <Border x:Name="FocusRing" CornerRadius="8" BorderBrush="{DynamicResource BrushTextTertiary}"
-                                    BorderThickness="1" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="TileSurface" CornerRadius="10" BorderThickness="1" BorderBrush="Transparent"
+                                    Background="Transparent" IsHitTestVisible="False"/>
                             <Border Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Top"/>
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                             </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="HoverSurface" Property="Opacity" Value="1"/>
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource BrushControlHover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="SelectionSurface" Property="Opacity" Value="0.55"/>
+                                <Setter TargetName="TileSurface" Property="Background" Value="{DynamicResource BrushControlFill}"/>
+                                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource BrushOverlayStroke}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="FocusRing" Property="Opacity" Value="0.7"/>
+                                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
                             </Trigger>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
-                                    <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
-                                </MultiDataTrigger.Conditions>
-                                <MultiDataTrigger.EnterActions><BeginStoryboard><Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" From="0" To="1"
-                                                     Duration="0:0:0.14" FillBehavior="Stop"/>
-                                </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
-                                <MultiDataTrigger.ExitActions><BeginStoryboard><Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" From="1" To="0"
-                                                     Duration="0:0:0.16" FillBehavior="Stop"/>
-                                </Storyboard></BeginStoryboard></MultiDataTrigger.ExitActions>
-                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -199,10 +208,7 @@
         </Style>
         <DataTemplate x:Key="LauncherItemTemplate">
             <StackPanel Loaded="OnLauncherItemLoaded" DataContextChanged="OnLauncherItemDataChanged">
-                <Grid x:Name="AppIcon" Width="42" Height="42" Margin="0,0,0,6" RenderTransformOrigin="0.5,0.5">
-                    <Grid.RenderTransform>
-                        <TransformGroup><ScaleTransform/><TranslateTransform/></TransformGroup>
-                    </Grid.RenderTransform>
+                <Grid x:Name="AppIcon" Width="42" Height="42" Margin="0,0,0,6">
                     <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Border Background="{DynamicResource BrushControlFill}"
                             CornerRadius="9" Visibility="{Binding IsFallback, Converter={x:Static local:BoolToVisConverter.Instance}}">
@@ -214,34 +220,19 @@
                            TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Height="30" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
             </StackPanel>
             <DataTemplate.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                        <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <MultiDataTrigger.EnterActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
-                                         To="1.07" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
-                                         To="1.07" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)"
-                                         To="-2" Duration="0:0:0.16"><DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-                    </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
-                    <MultiDataTrigger.ExitActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
-                                         To="1" Duration="0:0:0.18"/>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
-                                         To="1" Duration="0:0:0.18"/>
-                        <DoubleAnimation Storyboard.TargetName="AppIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)"
-                                         To="0" Duration="0:0:0.18"/>
-                    </Storyboard></BeginStoryboard></MultiDataTrigger.ExitActions>
-                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="AppIcon" Property="local:SettingsMotion.Y" Value="-2"/>
+                </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
         <Style x:Key="LauncherList" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>
+            <!-- 首页与固定栏各有外层 ScrollViewer，列表自身只负责排列项目。 -->
+            <Setter Property="Template">
+                <Setter.Value><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></Setter.Value>
+            </Setter>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
             <Setter Property="ItemContainerStyle" Value="{StaticResource LauncherTile}"/>
@@ -253,15 +244,16 @@
             <EventSetter Event="SelectionChanged" Handler="OnSelectionChanged"/>
         </Style>
         <Style x:Key="PinnedLauncherTile" TargetType="ListBoxItem" BasedOn="{StaticResource LauncherTile}">
-            <Setter Property="Width" Value="128"/>
+            <Setter Property="MinWidth" Value="68"/>
+            <Setter Property="MaxWidth" Value="172"/>
             <Setter Property="Height" Value="48"/>
-            <Setter Property="Padding" Value="8"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <DataTemplate x:Key="PinnedLauncherTemplate">
             <Grid Loaded="OnLauncherItemLoaded" DataContextChanged="OnLauncherItemDataChanged" Height="28">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Grid x:Name="PinnedIcon" Width="28" Height="28" HorizontalAlignment="Left">
-                    <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
                     <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Border Background="{DynamicResource BrushControlFill}" CornerRadius="7"
                             Visibility="{Binding IsFallback, Converter={x:Static local:BoolToVisConverter.Instance}}">
@@ -273,41 +265,44 @@
                            Foreground="{DynamicResource BrushTextPrimary}" VerticalAlignment="Center"/>
             </Grid>
             <DataTemplate.Triggers>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                        <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <MultiDataTrigger.EnterActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="PinnedIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
-                                         To="-2" Duration="0:0:0.14"/>
-                    </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
-                    <MultiDataTrigger.ExitActions><BeginStoryboard><Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="PinnedIcon" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
-                                         To="0" Duration="0:0:0.16"/>
-                    </Storyboard></BeginStoryboard></MultiDataTrigger.ExitActions>
-                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="PinnedIcon" Property="local:SettingsMotion.Y" Value="-2"/>
+                </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
         <Style x:Key="SearchResultRow" TargetType="ListBoxItem" BasedOn="{StaticResource LauncherTile}">
-            <Setter Property="Height" Value="64"/>
-            <Setter Property="Margin" Value="2,2,5,2"/>
-            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="Margin" Value="2,1"/>
+            <Setter Property="Padding" Value="12,5"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="Row" Background="Transparent" CornerRadius="12" Padding="{TemplateBinding Padding}"
                                 BorderThickness="1" BorderBrush="Transparent">
-                            <ContentPresenter/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <Border x:Name="EnterKey" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0"
+                                        CornerRadius="4" Padding="6,2" BorderThickness="1" BorderBrush="{DynamicResource BrushOverlayStroke}"
+                                        Background="{DynamicResource BrushControlFill}" Visibility="Hidden" IsHitTestVisible="False">
+                                    <TextBlock Text="Enter" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource BrushTextSecondary}"/>
+                                </Border>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource BrushHover}"/>
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource BrushControlHover}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource BrushHover}"/>
-                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource BrushDivider}"/>
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsSelected" Value="True"/>
+                                    <Condition Property="IsEnabled" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="EnterKey" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource BrushTextTertiary}"/>
                             </Trigger>
@@ -318,39 +313,32 @@
         </Style>
         <DataTemplate x:Key="SearchResultTemplate">
             <Grid Loaded="OnLauncherItemLoaded" DataContextChanged="OnLauncherItemDataChanged">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Border Width="36" Height="36" HorizontalAlignment="Left" CornerRadius="9" Background="Transparent">
-                    <Border CornerRadius="9" Padding="1" Background="Transparent">
-                    <Grid>
-                        <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <Border Background="{DynamicResource BrushRaised}" CornerRadius="6"
-                                Visibility="{Binding IsFallback, Converter={x:Static local:BoolToVisConverter.Instance}}">
-                            <TextBlock Text="{Binding Name, Converter={x:Static local:FirstCharConverter.Instance}}"
-                                       Foreground="{DynamicResource BrushTextPrimary}" FontSize="16" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid Width="40" Height="40" HorizontalAlignment="Left">
+                    <Image Source="{Binding Icon}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Border Background="{DynamicResource BrushControlFill}" CornerRadius="8"
+                            Visibility="{Binding IsFallback, Converter={x:Static local:BoolToVisConverter.Instance}}">
+                        <TextBlock Text="{Binding Name, Converter={x:Static local:FirstCharConverter.Instance}}"
+                                   Foreground="{DynamicResource BrushTextPrimary}" FontSize="16" FontWeight="Medium"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                </Border>
+                </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Normal" TextTrimming="CharacterEllipsis"
+                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource BrushTextPrimary}"/>
-                    <TextBlock Text="{Binding Path}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                    <TextBlock Text="{Binding Path}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource BrushTextTertiary}"/>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="↵" FontSize="18" Margin="14,0,3,0" VerticalAlignment="Center"
-                           Foreground="{DynamicResource BrushTextSecondary}"
-                           Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={x:Static local:BoolToVisConverter.Instance}}"/>
             </Grid>
         </DataTemplate>
     </Window.Resources>
     <Grid x:Name="Surface" Margin="6">
         <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
         <!-- 阴影只处理背景，不将文字和图标一起送入 Effect 的离屏合成层。 -->
-        <Border CornerRadius="18" Background="{DynamicResource BrushBg}" IsHitTestVisible="False">
-            <Border.Effect><DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="2" Opacity="0.18"/></Border.Effect>
+        <Border CornerRadius="22" Background="{DynamicResource BrushBg}" IsHitTestVisible="False">
+            <Border.Effect><DropShadowEffect Color="Black" BlurRadius="8" ShadowDepth="1" Opacity="0.12"/></Border.Effect>
         </Border>
-        <Border CornerRadius="18" BorderThickness="1" BorderBrush="{DynamicResource BrushSurfaceStroke}" Background="Transparent">
+        <Border CornerRadius="22" BorderThickness="1" BorderBrush="{DynamicResource BrushSurfaceStroke}" Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="68"/>
@@ -358,20 +346,34 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Grid Margin="22,12,14,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Viewbox Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <Path Data="{x:Static local:IconLibrary.Search}" Fill="Transparent"
-                          Stroke="{DynamicResource BrushTextTertiary}" StrokeThickness="1.6"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                </Viewbox>
-                <Grid Grid.Column="1" Margin="0,0,14,0" VerticalAlignment="Center">
-                    <TextBox x:Name="SearchBox" Style="{StaticResource AppSearchTextBox}" FontSize="20" MinHeight="36"
-                             FontWeight="Normal" TextChanged="OnSearchChanged" AutomationProperties.Name="搜索系统应用"/>
-                    <TextBlock Text="搜索应用" FontSize="20" FontWeight="Normal" Foreground="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" IsHitTestVisible="False"
+            <Grid Margin="14,10,12,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid Margin="0,0,10,0">
+                    <Border BorderThickness="1" CornerRadius="14" IsHitTestVisible="False">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource BrushControlFill}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BrushDivider}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=SearchBox}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BrushOverlayStroke}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource AppSearchTextBox}" Padding="42,0,12,0"
+                             FontSize="19" TextChanged="OnSearchChanged" AutomationProperties.Name="搜索系统应用"/>
+                    <Grid Width="22" Height="22" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          IsHitTestVisible="False">
+                        <Path Data="{x:Static local:IconLibrary.Search}" Fill="{DynamicResource BrushTextSecondary}"
+                              Stretch="Uniform"/>
+                    </Grid>
+                    <TextBlock Text="搜索系统应用" Margin="42,0,12,0" FontSize="19" Foreground="{DynamicResource BrushTextSecondary}"
+                               VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding Text, ElementName=SearchBox, Converter={x:Static local:EmptyToVisConverter.Instance}}"/>
                 </Grid>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource LauncherIconButton}" Margin="0,0,4,0"
                             Click="OnOpenMainPanelClick" ToolTip="打开主面板" AutomationProperties.Name="打开主面板">
                         <Grid Width="20" Height="20" IsHitTestVisible="False">
@@ -390,7 +392,7 @@
                     </Button>
                 </StackPanel>
             </Grid>
-            <Border Grid.Row="1" Margin="22,0" Background="{DynamicResource BrushDivider}"/>
+            <Border Grid.Row="1" Margin="16,0" Background="{DynamicResource BrushDivider}" Opacity="0.5"/>
             <Border x:Name="LauncherResults" Grid.Row="2" Padding="14,10,14,10">
                 <Grid>
                 <Grid x:Name="HomeSection">
@@ -408,7 +410,7 @@
                             </StackPanel>
                         </DockPanel>
                     <Grid x:Name="RecentViewportHost" Grid.Row="1" ClipToBounds="True" SizeChanged="OnRecentViewportSizeChanged">
-                        <ScrollViewer x:Name="ContentScroll" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                        <ScrollViewer x:Name="ContentScroll" Style="{StaticResource LauncherVerticalScroll}" VerticalAlignment="Top"
                                       PreviewMouseWheel="OnContentMouseWheel" ScrollChanged="OnLauncherScrollChanged" PanningMode="VerticalOnly">
                             <ListBox x:Name="RecentList" Style="{StaticResource LauncherList}" VerticalAlignment="Top" AutomationProperties.Name="最近使用的应用">
                                 <ListBox.RenderTransform><TranslateTransform/></ListBox.RenderTransform>
@@ -420,10 +422,11 @@
                 </Grid>
                 <Grid x:Name="SearchSection" Visibility="Collapsed" Background="Transparent">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <DockPanel Margin="8,0,8,6" Height="24">
-                        <TextBlock x:Name="SearchSummary" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource BrushTextTertiary}"/>
+                    <StackPanel Orientation="Horizontal" Margin="6,0,6,6" Height="24" AutomationProperties.LiveSetting="Polite">
                         <TextBlock Text="搜索结果" Style="{StaticResource SectionLabel}"/>
-                    </DockPanel>
+                        <TextBlock x:Name="SearchSummary" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   FontSize="11" Foreground="{DynamicResource BrushTextTertiary}"/>
+                    </StackPanel>
                     <ListBox x:Name="SearchResults" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0"
                              ItemContainerStyle="{StaticResource SearchResultRow}" ItemTemplate="{StaticResource SearchResultTemplate}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -437,7 +440,7 @@
                                 <Border Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                         SnapsToDevicePixels="True">
-                                    <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False"
+                                    <ScrollViewer x:Name="PART_ScrollViewer" Style="{StaticResource LauncherVerticalScroll}"
                                                   Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
                                                   CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
                                                   HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
@@ -458,7 +461,7 @@
             </Border>
             <!-- 底部单行快捷启动独立横向滚动，空状态仅保留一条提示。 -->
             <Border x:Name="PinnedSection" Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BrushDivider}"
-                    Background="{DynamicResource BrushControlFill}" Padding="14,8" Height="76" CornerRadius="0,0,17,17">
+                    Background="{DynamicResource BrushControlFill}" Padding="14,8" Height="76" CornerRadius="0,0,21,21">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="4,0,12,0" VerticalAlignment="Center">
@@ -466,7 +469,7 @@
                             <Path Data="{x:Static local:IconLibrary.Pin}" Fill="Transparent" Stroke="{DynamicResource BrushTextSecondary}"
                                   StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Viewbox>
-                        <TextBlock Text="快捷启动" Style="{StaticResource SectionLabel}"/>
+                        <TextBlock Text="固定启动" Style="{StaticResource SectionLabel}" FontSize="12"/>
                         <TextBlock x:Name="PinnedCount" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource BrushTextTertiary}"/>
                     </StackPanel>
@@ -477,18 +480,29 @@
                             <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
                         </ListBox>
                     </ScrollViewer>
-                    <StackPanel x:Name="PinnedNavigation" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
-                        <Button x:Name="PinnedPrevious" Width="28" Height="36" Style="{StaticResource LauncherIconButton}" Click="OnPinnedPrevious"
-                                ToolTip="向左浏览快捷启动" AutomationProperties.Name="向左浏览快捷启动">
-                            <Path Data="M8 2L3 7L8 12" Width="11" Height="14" Fill="Transparent" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.5"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                        </Button>
-                        <Button x:Name="PinnedNext" Width="28" Height="36" Style="{StaticResource LauncherIconButton}" Click="OnPinnedNext"
-                                ToolTip="向右浏览快捷启动" AutomationProperties.Name="向右浏览快捷启动">
-                            <Path Data="M3 2L8 7L3 12" Width="11" Height="14" Fill="Transparent" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.5"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                        </Button>
-                    </StackPanel>
+                    <Grid Grid.Column="2">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ScrollableWidth, ElementName=PinnedScroll}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <StackPanel x:Name="PinnedNavigation" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                            <Button x:Name="PinnedPrevious" Width="28" Height="36" Style="{StaticResource LauncherIconButton}" Click="OnPinnedPrevious"
+                                    ToolTip="向左浏览快捷启动" AutomationProperties.Name="向左浏览快捷启动">
+                                <Path Data="M8 2L3 7L8 12" Width="11" Height="14" Fill="Transparent" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Button>
+                            <Button x:Name="PinnedNext" Width="28" Height="36" Style="{StaticResource LauncherIconButton}" Click="OnPinnedNext"
+                                    ToolTip="向右浏览快捷启动" AutomationProperties.Name="向右浏览快捷启动">
+                                <Path Data="M3 2L8 7L3 12" Width="11" Height="14" Fill="Transparent" Stroke="{DynamicResource BrushTextSecondary}" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
                     <TextBlock x:Name="EmptyPinned" Grid.Column="1" Text="右键应用，固定到这里" IsHitTestVisible="False"
                                VerticalAlignment="Center" FontSize="12"
                                Foreground="{DynamicResource BrushTextTertiary}"/>

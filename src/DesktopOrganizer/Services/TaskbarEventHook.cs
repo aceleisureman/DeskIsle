@@ -93,6 +93,18 @@ internal sealed class TaskbarEventHook : IDisposable
         NativeMethods.GetWindowThreadProcessId(hwnd, out var ownerProcess);
         if (ownerProcess == Environment.ProcessId) return;
 
+        // 顶层窗口的创建、销毁、显示、隐藏和 DWM Cloak 状态变化，
+        // 直接影响 Dock 中的运行应用列表。这里不等前台窗口变化，
+        // 让新打开或关闭的程序能在下一次合并调度时立即反映出来。
+        if (idObject == NativeMethods.OBJID_WINDOW
+            && eventType is NativeMethods.EVENT_OBJECT_CREATE or NativeMethods.EVENT_OBJECT_DESTROY
+                or NativeMethods.EVENT_OBJECT_SHOW or NativeMethods.EVENT_OBJECT_HIDE
+                or NativeMethods.EVENT_OBJECT_CLOAKED or NativeMethods.EVENT_OBJECT_UNCLOAKED)
+        {
+            QueueRefresh();
+            return;
+        }
+
         var taskbar = NativeMethods.FindWindow("Shell_TrayWnd", null);
         var relevant = hwnd == taskbar || hwnd == _lastTaskbar || hwnd == _lastForeground
             || hwnd == NativeMethods.GetForegroundWindow()

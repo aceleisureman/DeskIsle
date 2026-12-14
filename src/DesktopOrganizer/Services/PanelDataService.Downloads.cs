@@ -10,6 +10,9 @@ internal sealed partial class PanelDataService
     private readonly SemaphoreSlim _directoryIconGate = new(2, 2);
     private sealed record DirectoryIconSnapshot(ImageSource? Icon, long CreatedAt);
     private readonly Dictionary<string, DirectoryIconSnapshot> _directoryIcons = new(StringComparer.OrdinalIgnoreCase);
+    // 正在读取中的图标。可见行的 Loaded / DataContextChanged / IsVisibleChanged 会各触发一次请求，
+    // 不去重的话同一项会被并发读好几遍：日志里出现过 12 项的目录被请求 40 次、而且切换中途全部作废。
+    private readonly HashSet<string> _directoryIconsInFlight = new(StringComparer.OrdinalIgnoreCase);
 
     private static void ReadDirectoryEntries(string path, List<DirectoryEntry> entries, CancellationToken token)
     {
@@ -44,31 +47,58 @@ internal sealed partial class PanelDataService
     // 由可见行在 UI 线程发起；后台仅提取冻结图标，返回 UI 线程再更新绑定。
     public async Task EnsureDirectoryIconsAsync(IEnumerable<DirectoryEntry> entries, Func<bool> isCurrent)
     {
-        var pending = entries.Where(entry => entry.Icon is null).ToArray();
+        // 已经有人读的就跳过，别排队读第二遍。
+        var pending = entries
+            .Where(entry => entry.Icon is null && !_directoryIconsInFlight.Contains(entry.FullPath))
+            .ToArray();
         if (pending.Length == 0 || !isCurrent()) return;
+        var stamp = PanelEventLog.Stamp();
+        var waited = PanelEventLog.Stamp();
         await _directoryIconGate.WaitAsync();
+        var gateMs = PanelEventLog.Elapsed(waited);
+        var done = 0;
+        var skipped = 0;
+        var iconMs = 0.0;
         try
         {
             foreach (var entry in pending)
             {
-                if (!isCurrent()) return;
+                if (!isCurrent()) break;
                 if (entry.Icon is not null) continue;
                 if (_directoryIcons.TryGetValue(entry.FullPath, out var cached)
                     && Environment.TickCount64 - cached.CreatedAt < (cached.Icon is null ? 10_000 : 30_000))
                 {
                     entry.Icon = cached.Icon;
+                    done++;
                     continue;
                 }
+                // 别的可见行已经在读同一项了。
+                if (!_directoryIconsInFlight.Add(entry.FullPath)) { skipped++; continue; }
 
-                var icon = await Task.Run(() => GetIcon(entry.FullPath));
-                if (_directoryIcons.Count >= 512 && !_directoryIcons.ContainsKey(entry.FullPath))
-                    _directoryIcons.Remove(_directoryIcons.MinBy(item => item.Value.CreatedAt).Key);
-                _directoryIcons[entry.FullPath] = new DirectoryIconSnapshot(icon, Environment.TickCount64);
-                if (!isCurrent()) return;
-                entry.Icon = icon;
+                try
+                {
+                    var iconStamp = PanelEventLog.Stamp();
+                    var icon = await Task.Run(() => GetIcon(entry.FullPath));
+                    iconMs += PanelEventLog.Elapsed(iconStamp);
+                    if (_directoryIcons.Count >= 512 && !_directoryIcons.ContainsKey(entry.FullPath))
+                        _directoryIcons.Remove(_directoryIcons.MinBy(item => item.Value.CreatedAt).Key);
+                    _directoryIcons[entry.FullPath] = new DirectoryIconSnapshot(icon, Environment.TickCount64);
+                    if (!isCurrent()) break;
+                    entry.Icon = icon;
+                    done++;
+                }
+                finally
+                {
+                    _directoryIconsInFlight.Remove(entry.FullPath);
+                }
             }
         }
         catch (Exception ex) { Debug.WriteLine($"后台读取目录图标失败：{ex.Message}"); }
-        finally { _directoryIconGate.Release(); }
+        finally
+        {
+            _directoryIconGate.Release();
+            PanelEventLog.Event("icons.directory", PanelEventLog.Elapsed(stamp),
+                $"offered={pending.Length} done={done} inFlight={skipped} gateWait={gateMs:0.0}ms iconWork={iconMs:0.0}ms");
+        }
     }
 }
