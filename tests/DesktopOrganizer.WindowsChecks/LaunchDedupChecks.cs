@@ -157,7 +157,8 @@ internal static partial class Program
             }
             var dockerHits = ((Array)find.Invoke(null, new object[] { indexArray, "dock", CancellationToken.None })!)
                 .Cast<object>().Count(entry => NameOf(entry) == "Docker Desktop");
-            Check(dockerHits == 1, "Launcher query 'dock' lists Docker Desktop once");
+            Check(dockers == 0 ? dockerHits == 0 : dockerHits == 1,
+                "Launcher query 'dock' lists Docker Desktop once when installed");
         }
         finally { launcher.Close(); }
 
